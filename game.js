@@ -353,6 +353,7 @@
     beam.angularVel = 0;
     orb.pos = 0;
     orb.vel = 0;
+    orb.spin = 0;
     for (const p of plumbs) {
       p.angle = 0;
       p.angVel = 0;
@@ -362,7 +363,7 @@
     particles = [];
     marginalia = [];
     marginaliaTimer = 2.8;
-    challengeIndex = startPass;
+    challengeIndex = Math.max(0, Math.min(startPass, switchbacks.length - 1));
     challengeHold = 0;
     const ch = switchbacks[challengeIndex];
     challengeToleranceDeg = ch.toleranceDeg;
@@ -1693,8 +1694,8 @@
       playTone(440, 0.08, "triangle", 0.05);
     }
     if (key === "p") togglePause();
-    if (key === "r" && (state === "playing" || state === "gameover" || state === "paused")) {
-      startGame();
+    if (key === "r" && (state === "playing" || state === "gameover" || state === "paused" || state === "levelwin")) {
+      startGame(levelStartPass[getCurrentLevel()]);
     }
   });
 
