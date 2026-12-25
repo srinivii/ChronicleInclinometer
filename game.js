@@ -595,9 +595,10 @@
     }
 
     // Central vertical plumb reference line below the pivot
-    const refLen = Math.min(height - pivot.y - 26, 92);
-    ctx.strokeStyle = "rgba(74, 48, 22, 0.55)";
-    ctx.lineWidth = 1.5;
+    const refLen = Math.min(height - pivot.y - 44, 86);
+    const balanced = absDeg <= 5;
+    ctx.strokeStyle = balanced ? "rgba(46, 125, 90, 0.7)" : "rgba(142, 43, 32, 0.65)";
+    ctx.lineWidth = 1.6;
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
     ctx.moveTo(pivot.x, pivot.y);
@@ -606,7 +607,12 @@
     ctx.setLineDash([]);
 
     // Small brass teardrop plumb bob on center reference
-    drawPlumbBobShape(pivot.x, pivot.y + refLen, 7, 13, 0);
+    drawPlumbBobShape(pivot.x, pivot.y + refLen, 7, 13, 0, balanced ? "balanced" : absDeg <= 15 ? "warn" : "unbalanced");
+
+    // Balance status label beneath central plumb bob
+    ctx.fillStyle = balanced ? "#1f5c41" : "#7c1f16";
+    ctx.font = "700 10px Georgia, serif";
+    ctx.fillText(balanced ? "BALANCED" : "UNBALANCED", pivot.x, pivot.y + refLen + 22);
 
     // Angle readout badge directly under the dial
     const degVal = Math.round((beam.angle * 180) / Math.PI);
@@ -710,16 +716,36 @@
     ctx.restore();
   }
 
-  function drawPlumbBobShape(x, y, rx, h, tilt) {
+  function drawPlumbBobShape(x, y, rx, h, tilt, status = "warn") {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(tilt);
 
-    // Brass teardrop bob
+    // Subtle status halo around the plumb bob
+    if (status === "balanced" || status === "unbalanced") {
+      ctx.fillStyle = status === "balanced"
+        ? "rgba(46, 125, 90, 0.22)"
+        : "rgba(180, 52, 38, 0.22)";
+      ctx.beginPath();
+      ctx.arc(0, h * 0.45, rx + 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Brass teardrop bob (tinted by balance state)
     const bobGrad = ctx.createLinearGradient(-rx, 0, rx, 0);
-    bobGrad.addColorStop(0, "#7c541c");
-    bobGrad.addColorStop(0.45, "#f0c869");
-    bobGrad.addColorStop(1, "#6b4416");
+    if (status === "balanced") {
+      bobGrad.addColorStop(0, "#1d573d");
+      bobGrad.addColorStop(0.45, "#59c496");
+      bobGrad.addColorStop(1, "#194a34");
+    } else if (status === "unbalanced") {
+      bobGrad.addColorStop(0, "#661810");
+      bobGrad.addColorStop(0.45, "#e05a47");
+      bobGrad.addColorStop(1, "#52130c");
+    } else {
+      bobGrad.addColorStop(0, "#7c541c");
+      bobGrad.addColorStop(0.45, "#f0c869");
+      bobGrad.addColorStop(1, "#6b4416");
+    }
     ctx.fillStyle = bobGrad;
     ctx.strokeStyle = "#3e270d";
     ctx.lineWidth = 1.2;
@@ -819,22 +845,36 @@
     // Hanging plumb bobs suspended from both ends of the tilting beam
     const cos = Math.cos(beam.angle);
     const sin = Math.sin(beam.angle);
+    const degAbs = Math.abs(Math.round((beam.angle * 180) / Math.PI));
+    const bobStatus = degAbs <= 5 ? "balanced" : degAbs <= 15 ? "warn" : "unbalanced";
+
     for (const p of plumbs) {
       const anchorX = pivot.x + p.side * (beam.halfLength - 18) * cos;
       const anchorY = pivot.y + p.side * (beam.halfLength - 18) * sin;
       const bobX = anchorX + Math.sin(p.angle) * p.length;
       const bobY = anchorY + Math.cos(p.angle) * p.length;
 
+      // Dashed true-gravity vertical reference line under each anchor
       ctx.save();
-      ctx.strokeStyle = "rgba(62, 39, 13, 0.8)";
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = "rgba(74, 48, 22, 0.28)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 4]);
+      ctx.beginPath();
+      ctx.moveTo(anchorX, anchorY);
+      ctx.lineTo(anchorX, anchorY + p.length + 12);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Live swinging cord
+      ctx.strokeStyle = bobStatus === "balanced" ? "#1f5c41" : bobStatus === "unbalanced" ? "#7c1f16" : "rgba(62, 39, 13, 0.85)";
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(anchorX, anchorY);
       ctx.lineTo(bobX, bobY);
       ctx.stroke();
       ctx.restore();
 
-      drawPlumbBobShape(bobX, bobY, 8, 16, -p.angle);
+      drawPlumbBobShape(bobX, bobY, 8, 16, -p.angle, bobStatus);
     }
   }
 
