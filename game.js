@@ -81,6 +81,10 @@
   const input = {
     left: false,
     right: false,
+    nudgeLeft: false,
+    nudgeRight: false,
+    lengthen: false,
+    shorten: false,
     pointerTilt: null, // -1 to 1 when dragging on canvas
   };
 
@@ -316,9 +320,18 @@
       p.angle = Math.max(-0.55, Math.min(0.55, p.angle));
     }
 
-    // Orb rolling physics along tilted beam
+    // Adjust beam length with W/S or Up/Down arrows
+    const lengthSpeed = 120;
+    const minLen = 130;
+    const maxLen = Math.min(310, width * 0.42);
+    if (input.lengthen) beam.halfLength = Math.min(maxLen, beam.halfLength + lengthSpeed * dt);
+    if (input.shorten) beam.halfLength = Math.max(minLen, beam.halfLength - lengthSpeed * dt);
+
+    // Orb rolling physics along tilted beam + optional Q/E manual nudge
     const gravity = 820;
     orb.vel += Math.sin(beam.angle) * gravity * dt;
+    if (input.nudgeLeft) orb.vel -= 480 * dt;
+    if (input.nudgeRight) orb.vel += 480 * dt;
     orb.vel *= Math.pow(0.65, dt); // rolling damping
     orb.pos += orb.vel * dt;
 
@@ -969,6 +982,16 @@
     const key = e.key.toLowerCase();
     if (key === "arrowleft" || key === "a") input.left = true;
     if (key === "arrowright" || key === "d") input.right = true;
+    if (key === "arrowup" || key === "w") input.lengthen = true;
+    if (key === "arrowdown" || key === "s") input.shorten = true;
+    if (key === "q") input.nudgeLeft = true;
+    if (key === "e") input.nudgeRight = true;
+    if (key === " " && state === "playing") {
+      e.preventDefault();
+      beam.angle = 0;
+      beam.angularVel = 0;
+      playTone(440, 0.08, "triangle", 0.05);
+    }
     if (key === "p") togglePause();
     if (key === "r" && (state === "playing" || state === "gameover" || state === "paused")) {
       startGame();
@@ -979,7 +1002,23 @@
     const key = e.key.toLowerCase();
     if (key === "arrowleft" || key === "a") input.left = false;
     if (key === "arrowright" || key === "d") input.right = false;
+    if (key === "arrowup" || key === "w") input.lengthen = false;
+    if (key === "arrowdown" || key === "s") input.shorten = false;
+    if (key === "q") input.nudgeLeft = false;
+    if (key === "e") input.nudgeRight = false;
   });
+
+  // Mouse wheel fine-rotates the inclinometer beam
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      if (state !== "playing") return;
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? 0.035 : -0.035;
+      beam.angle = Math.max(-beam.maxAngle, Math.min(beam.maxAngle, beam.angle + delta));
+    },
+    { passive: false }
+  );
 
   // Pointer drag/tilt support on canvas
   function updatePointerTilt(clientX) {

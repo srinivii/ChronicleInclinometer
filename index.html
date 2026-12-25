@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>Chronicle Inclinometer</title>
   <link rel="stylesheet" href="style.css" />
 </head>
+
 <body>
   <div class="game-shell">
     <header class="hud">
@@ -72,8 +74,13 @@
             <div class="divider" aria-hidden="true"><span>&#10022;</span></div>
             <ul class="instructions-list">
               <li>
-                <strong>Tilt the Beam:</strong> Use <kbd>&larr;</kbd> <kbd>&rarr;</kbd> or
-                <kbd>A</kbd> <kbd>D</kbd> (or drag on the canvas) to tilt the brass inclinometer.
+                <strong>Rotate Beam:</strong> Use <kbd>&larr;</kbd> <kbd>&rarr;</kbd>,
+                <kbd>A</kbd> <kbd>D</kbd>, mouse drag, or mouse wheel to tilt the inclinometer.
+              </li>
+              <li>
+                <strong>Move &amp; Adjust:</strong> Press <kbd>Q</kbd> / <kbd>E</kbd> to nudge
+                the orb, <kbd>W</kbd> / <kbd>S</kbd> or <kbd>&uarr;</kbd> <kbd>&darr;</kbd> to
+                adjust beam length, and <kbd>Space</kbd> to level the beam.
               </li>
               <li>
                 <strong>Gather Chronos:</strong> Roll the teal orb into falling golden diamonds
@@ -81,11 +88,7 @@
               </li>
               <li>
                 <strong>Avoid Iron Weights:</strong> Spiked crimson weights cost a life on
-                contact. Do not let the orb roll off either edge of the beam.
-              </li>
-              <li>
-                <strong>Shortcuts:</strong> Press <kbd>P</kbd> to pause and <kbd>R</kbd> to
-                restart.
+                contact. Press <kbd>P</kbd> to pause and <kbd>R</kbd> to restart.
               </li>
             </ul>
             <button id="backBtn" class="parchment-btn primary" type="button">
@@ -104,4 +107,5 @@
 
   <script src="game.js"></script>
 </body>
+
 </html>
