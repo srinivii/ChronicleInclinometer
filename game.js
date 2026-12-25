@@ -1,0 +1,589 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const scoreEl = document.getElementById("score");
+  const bestEl = document.getElementById("best");
+  const comboEl = document.getElementById("combo");
+  const livesEl = document.getElementById("lives");
+  const overlayEl = document.getElementById("overlay");
+  const overlayTitleEl = document.getElementById("overlayTitle");
+  const overlayDescEl = document.getElementById("overlayDesc");
+  const startBtn = document.getElementById("startBtn");
+  const pauseBtn = document.getElementById("pauseBtn");
+  const tiltLeftBtn = document.getElementById("tiltLeftBtn");
+  const tiltRightBtn = document.getElementById("tiltRightBtn");
+
+  const BEST_SCORE_KEY = "chronicle-inclinometer-best";
+
+  // Logical viewport dimensions (updated on resize)
+  let width = 800;
+  let height = 500;
+  let dpr = 1;
+
+  // Game state
+  let state = "menu"; // "menu" | "playing" | "paused" | "gameover"
+  let score = 0;
+  let bestScore = Number(localStorage.getItem(BEST_SCORE_KEY) || 0);
+  let combo = 1;
+  let comboTimer = 0;
+  let lives = 3;
+  let elapsed = 0;
+  let lastTime = 0;
+  let spawnTimer = 0;
+  let screenShake = 0;
+
+  // Input state
+  const input = {
+    left: false,
+    right: false,
+    pointerTilt: null, // -1 to 1 when dragging on canvas
+  };
+
+  // Beam & orb state (beam coordinates are relative to its center pivot)
+  const beam = {
+    angle: 0,
+    angularVel: 0,
+    maxAngle: 0.42, // radians (~24 deg)
+    halfLength: 230,
+    thickness: 14,
+  };
+
+  const orb = {
+    pos: 0, // position along beam (-halfLength..halfLength)
+    vel: 0,
+    radius: 15,
+  };
+
+  let items = [];
+  let particles = [];
+
+  bestEl.textContent = String(bestScore);
+
+  function resize() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    width = Math.max(320, Math.floor(rect.width));
+    height = Math.max(260, Math.floor(rect.height));
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    beam.halfLength = Math.min(260, Math.max(130, width * 0.34));
+  }
+
+  function updateHUD() {
+    scoreEl.textContent = String(score);
+    bestEl.textContent = String(bestScore);
+    comboEl.textContent = `x${combo}`;
+    livesEl.textContent = String(lives);
+  }
+
+  function setOverlay(visible, title, desc, buttonText) {
+    overlayEl.classList.toggle("visible", visible);
+    if (title) overlayTitleEl.textContent = title;
+    if (desc) overlayDescEl.textContent = desc;
+    if (buttonText) startBtn.textContent = buttonText;
+  }
+
+  function resetGame() {
+    score = 0;
+    combo = 1;
+    comboTimer = 0;
+    lives = 3;
+    elapsed = 0;
+    spawnTimer = 0.5;
+    screenShake = 0;
+
+    beam.angle = 0;
+    beam.angularVel = 0;
+    orb.pos = 0;
+    orb.vel = 0;
+
+    items = [];
+    particles = [];
+    updateHUD();
+  }
+
+  function startGame() {
+    resetGame();
+    state = "playing";
+    setOverlay(false);
+    lastTime = performance.now();
+  }
+
+  function togglePause() {
+    if (state === "playing") {
+      state = "paused";
+      setOverlay(
+        true,
+        "Paused",
+        "Take a breath. Your inclinometer is holding steady.",
+        "Resume"
+      );
+    } else if (state === "paused") {
+      state = "playing";
+      setOverlay(false);
+      lastTime = performance.now();
+    }
+  }
+
+  function loseLife(reasonX, reasonY, color) {
+    lives -= 1;
+    combo = 1;
+    comboTimer = 0;
+    screenShake = 10;
+    spawnBurst(reasonX, reasonY, color, 18);
+    updateHUD();
+
+    if (lives <= 0) {
+      state = "gameover";
+      if (score > bestScore) {
+        bestScore = score;
+        localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
+        updateHUD();
+      }
+      setOverlay(
+        true,
+        "Out of Balance",
+        `Final score: ${score}  |  Best: ${bestScore}`,
+        "Play Again"
+      );
+      return;
+    }
+
+    // Re-center the orb gently after a fall/hit
+    orb.pos = 0;
+    orb.vel = 0;
+    beam.angle = 0;
+    beam.angularVel = 0;
+  }
+
+  function getBeamPivot() {
+    return {
+      x: width / 2,
+      y: height * 0.72,
+    };
+  }
+
+  function getOrbWorldPos() {
+    const pivot = getBeamPivot();
+    const cos = Math.cos(beam.angle);
+    const sin = Math.sin(beam.angle);
+    const offsetY = -(beam.thickness / 2 + orb.radius);
+    return {
+      x: pivot.x + orb.pos * cos - offsetY * sin,
+      y: pivot.y + orb.pos * sin + offsetY * cos,
+    };
+  }
+
+  function spawnItem() {
+    const margin = 48;
+    const x = margin + Math.random() * (width - margin * 2);
+    const hazardChance = Math.min(0.42, 0.2 + elapsed * 0.004);
+    const isHazard = Math.random() < hazardChance;
+    const speedBase = 125 + Math.min(180, elapsed * 3.5);
+
+    items.push({
+      x,
+      y: -24,
+      vy: speedBase + Math.random() * 55,
+      radius: isHazard ? 14 : 12,
+      type: isHazard ? "hazard" : "chrono",
+      rot: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 3,
+    });
+  }
+
+  function spawnBurst(x, y, color, count = 12) {
+    for (let i = 0; i < count; i += 1) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+      const speed = 70 + Math.random() * 140;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 0.45 + Math.random() * 0.25,
+        maxLife: 0.7,
+        size: 2 + Math.random() * 3.5,
+        color,
+      });
+    }
+  }
+
+  function update(dt) {
+    elapsed += dt;
+
+    if (screenShake > 0) {
+      screenShake = Math.max(0, screenShake - dt * 28);
+    }
+
+    if (comboTimer > 0) {
+      comboTimer -= dt;
+      if (comboTimer <= 0) {
+        combo = 1;
+        updateHUD();
+      }
+    }
+
+    // Beam tilt control
+    let targetInput = 0;
+    if (input.pointerTilt !== null) {
+      targetInput = input.pointerTilt;
+    } else {
+      if (input.left) targetInput -= 1;
+      if (input.right) targetInput += 1;
+    }
+
+    const tiltSpeed = 2.6;
+    if (targetInput !== 0) {
+      beam.angle += targetInput * tiltSpeed * dt;
+    } else {
+      // Gentle self-leveling when no input is held
+      beam.angle *= Math.pow(0.25, dt);
+    }
+    beam.angle = Math.max(-beam.maxAngle, Math.min(beam.maxAngle, beam.angle));
+
+    // Orb rolling physics along tilted beam
+    const gravity = 820;
+    orb.vel += Math.sin(beam.angle) * gravity * dt;
+    orb.vel *= Math.pow(0.65, dt); // rolling damping
+    orb.pos += orb.vel * dt;
+
+    // Check if orb rolled off the beam
+    if (Math.abs(orb.pos) > beam.halfLength + orb.radius * 0.5) {
+      const world = getOrbWorldPos();
+      loseLife(world.x, world.y, "#e05a47");
+      return;
+    }
+
+    // Spawn falling items
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnItem();
+      const interval = Math.max(0.45, 1.05 - elapsed * 0.01);
+      spawnTimer = interval + Math.random() * 0.25;
+    }
+
+    // Update items & collisions
+    const orbWorld = getOrbWorldPos();
+    for (let i = items.length - 1; i >= 0; i -= 1) {
+      const item = items[i];
+      item.y += item.vy * dt;
+      item.rot += item.rotSpeed * dt;
+
+      const dx = item.x - orbWorld.x;
+      const dy = item.y - orbWorld.y;
+      const hitDist = item.radius + orb.radius;
+
+      if (dx * dx + dy * dy <= hitDist * hitDist) {
+        if (item.type === "chrono") {
+          score += 10 * combo;
+          combo = Math.min(8, combo + 1);
+          comboTimer = 3.2;
+          if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
+          }
+          spawnBurst(item.x, item.y, "#f4c96b", 12);
+          updateHUD();
+        } else {
+          items.splice(i, 1);
+          loseLife(item.x, item.y, "#e05a47");
+          return;
+        }
+        items.splice(i, 1);
+        continue;
+      }
+
+      if (item.y > height + 36) {
+        items.splice(i, 1);
+      }
+    }
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i -= 1) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 180 * dt;
+      p.life -= dt;
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+      }
+    }
+  }
+
+  function drawBackground(pivot) {
+    // Subtle radial dial arcs behind the inclinometer
+    ctx.save();
+    ctx.strokeStyle = "rgba(217, 164, 65, 0.09)";
+    ctx.lineWidth = 1;
+    const dialRadius = beam.halfLength + 26;
+
+    ctx.beginPath();
+    ctx.arc(pivot.x, pivot.y, dialRadius, Math.PI, 0, false);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(pivot.x, pivot.y, dialRadius * 0.65, Math.PI, 0, false);
+    ctx.stroke();
+
+    // Degree tick marks along the upper arc
+    for (let deg = -60; deg <= 60; deg += 15) {
+      const rad = ((deg - 90) * Math.PI) / 180;
+      const inner = deg % 30 === 0 ? dialRadius - 12 : dialRadius - 6;
+      ctx.beginPath();
+      ctx.moveTo(pivot.x + Math.cos(rad) * inner, pivot.y + Math.sin(rad) * inner);
+      ctx.lineTo(pivot.x + Math.cos(rad) * dialRadius, pivot.y + Math.sin(rad) * dialRadius);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function drawBeamAndOrb(pivot) {
+    ctx.save();
+    ctx.translate(pivot.x, pivot.y);
+    ctx.rotate(beam.angle);
+
+    // Beam shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.beginPath();
+    ctx.roundRect(
+      -beam.halfLength,
+      -beam.thickness / 2 + 5,
+      beam.halfLength * 2,
+      beam.thickness,
+      7
+    );
+    ctx.fill();
+
+    // Brass beam
+    const grad = ctx.createLinearGradient(0, -beam.thickness / 2, 0, beam.thickness / 2);
+    grad.addColorStop(0, "#f4c96b");
+    grad.addColorStop(0.5, "#d9a441");
+    grad.addColorStop(1, "#8e6420");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(
+      -beam.halfLength,
+      -beam.thickness / 2,
+      beam.halfLength * 2,
+      beam.thickness,
+      7
+    );
+    ctx.fill();
+
+    // End caps
+    ctx.fillStyle = "#5f4316";
+    ctx.beginPath();
+    ctx.arc(-beam.halfLength + 6, 0, 3.5, 0, Math.PI * 2);
+    ctx.arc(beam.halfLength - 6, 0, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Orb sitting on top of the beam
+    const orbY = -(beam.thickness / 2 + orb.radius);
+    const orbGrad = ctx.createRadialGradient(
+      orb.pos - 5,
+      orbY - 5,
+      2,
+      orb.pos,
+      orbY,
+      orb.radius
+    );
+    orbGrad.addColorStop(0, "#e6fffd");
+    orbGrad.addColorStop(0.45, "#4dc0b5");
+    orbGrad.addColorStop(1, "#1e6e67");
+    ctx.fillStyle = orbGrad;
+    ctx.beginPath();
+    ctx.arc(orb.pos, orbY, orb.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Pivot hub
+    ctx.save();
+    ctx.fillStyle = "#2b3642";
+    ctx.strokeStyle = "#d9a441";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(pivot.x, pivot.y, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawItems() {
+    for (const item of items) {
+      ctx.save();
+      ctx.translate(item.x, item.y);
+      ctx.rotate(item.rot);
+
+      if (item.type === "chrono") {
+        // Golden diamond chrono
+        ctx.fillStyle = "#f4c96b";
+        ctx.strokeStyle = "#fff1c1";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, -item.radius);
+        ctx.lineTo(item.radius * 0.85, 0);
+        ctx.lineTo(0, item.radius);
+        ctx.lineTo(-item.radius * 0.85, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Spiked iron weight hazard
+        ctx.fillStyle = "#e05a47";
+        ctx.strokeStyle = "#7a2318";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < 8; i += 1) {
+          const r = i % 2 === 0 ? item.radius + 2 : item.radius * 0.58;
+          const a = (i * Math.PI) / 4;
+          if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  function drawParticles() {
+    for (const p of particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, width, height);
+
+    ctx.save();
+    if (screenShake > 0) {
+      const sx = (Math.random() - 0.5) * screenShake;
+      const sy = (Math.random() - 0.5) * screenShake;
+      ctx.translate(sx, sy);
+    }
+
+    const pivot = getBeamPivot();
+    drawBackground(pivot);
+    drawItems();
+    drawBeamAndOrb(pivot);
+    drawParticles();
+
+    ctx.restore();
+  }
+
+  function loop(now) {
+    const rawDt = (now - lastTime) / 1000;
+    lastTime = now;
+    const dt = Math.min(0.05, Math.max(0, rawDt));
+
+    if (state === "playing") {
+      update(dt);
+    }
+
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // Event listeners
+  window.addEventListener("resize", resize);
+
+  window.addEventListener("keydown", (e) => {
+    const key = e.key.toLowerCase();
+    if (key === "arrowleft" || key === "a") input.left = true;
+    if (key === "arrowright" || key === "d") input.right = true;
+    if (key === "p") togglePause();
+    if (key === "r" && (state === "playing" || state === "gameover" || state === "paused")) {
+      startGame();
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    const key = e.key.toLowerCase();
+    if (key === "arrowleft" || key === "a") input.left = false;
+    if (key === "arrowright" || key === "d") input.right = false;
+  });
+
+  // Pointer drag/tilt support on canvas
+  function updatePointerTilt(clientX) {
+    const rect = canvas.getBoundingClientRect();
+    const norm = ((clientX - rect.left) / rect.width) * 2 - 1;
+    input.pointerTilt = Math.max(-1, Math.min(1, norm));
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (state !== "playing") return;
+    canvas.setPointerCapture(e.pointerId);
+    updatePointerTilt(e.clientX);
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (input.pointerTilt === null) return;
+    updatePointerTilt(e.clientX);
+  });
+
+  canvas.addEventListener("pointerup", () => {
+    input.pointerTilt = null;
+  });
+
+  canvas.addEventListener("pointercancel", () => {
+    input.pointerTilt = null;
+  });
+
+  // Touch buttons
+  const bindHold = (btn, key) => {
+    btn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      input[key] = true;
+    });
+    const release = () => {
+      input[key] = false;
+    };
+    btn.addEventListener("pointerup", release);
+    btn.addEventListener("pointerleave", release);
+    btn.addEventListener("pointercancel", release);
+  };
+  bindHold(tiltLeftBtn, "left");
+  bindHold(tiltRightBtn, "right");
+
+  startBtn.addEventListener("click", () => {
+    if (state === "paused") {
+      togglePause();
+    } else {
+      startGame();
+    }
+  });
+
+  pauseBtn.addEventListener("click", () => {
+    if (state === "playing" || state === "paused") {
+      togglePause();
+    }
+  });
+
+  // Init
+  resize();
+  updateHUD();
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+})();

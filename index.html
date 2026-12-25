@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Chronicle Inclinometer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="hud">
+      <div class="hud-group">
+        <div class="stat">
+          <span class="label">SCORE</span>
+          <span id="score" class="value">0</span>
+        </div>
+        <div class="stat">
+          <span class="label">BEST</span>
+          <span id="best" class="value">0</span>
+        </div>
+        <div class="stat">
+          <span class="label">COMBO</span>
+          <span id="combo" class="value accent">x1</span>
+        </div>
+      </div>
+      <div class="hud-group">
+        <div class="stat">
+          <span class="label">LIVES</span>
+          <span id="lives" class="value hearts">3</span>
+        </div>
+        <button id="pauseBtn" class="icon-btn" type="button" aria-label="Pause game" title="Pause (P)">
+          &#10074;&#10074;
+        </button>
+      </div>
+    </header>
+
+    <main class="stage">
+      <canvas id="gameCanvas" aria-label="Chronicle Inclinometer game canvas"></canvas>
+
+      <div id="overlay" class="overlay visible">
+        <div class="card">
+          <p class="eyebrow">2D HTML5 CANVAS GAME</p>
+          <h1 id="overlayTitle">Chronicle Inclinometer</h1>
+          <p id="overlayDesc" class="desc">
+            Tilt the brass beam to guide the orb, catch falling golden chronos,
+            and dodge iron weights.
+          </p>
+          <div class="controls-hint">
+            <span><kbd>&larr;</kbd> <kbd>&rarr;</kbd> or <kbd>A</kbd> <kbd>D</kbd> Tilt</span>
+            <span><kbd>P</kbd> Pause</span>
+            <span><kbd>R</kbd> Restart</span>
+          </div>
+          <button id="startBtn" class="primary-btn" type="button">Play</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="touch-bar" aria-label="Touch controls">
+      <button id="tiltLeftBtn" class="touch-btn" type="button" aria-label="Tilt left">&larr;</button>
+      <button id="tiltRightBtn" class="touch-btn" type="button" aria-label="Tilt right">&rarr;</button>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
