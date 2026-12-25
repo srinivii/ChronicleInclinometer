@@ -178,9 +178,31 @@
       targetDeg: 0,
       toleranceDeg: 3,
       holdRequired: 2.4,
-      hint: "Balance the crest at 0° to crown the expedition.",
+      hint: "Balance the crest at 0° to reach Level 3.",
+    },
+    {
+      name: "Obsidian Crag",
+      targetDeg: 18,
+      toleranceDeg: 2.5,
+      holdRequired: 2.6,
+      hint: "Level 3: Gravity shifts periodically—hold +18° steady!",
+    },
+    {
+      name: "Inverted Pass",
+      targetDeg: -18,
+      toleranceDeg: 2.5,
+      holdRequired: 2.6,
+      hint: "Counter the rotated gravity and dodge fading marginalia.",
+    },
+    {
+      name: "Crown of the Gale",
+      targetDeg: 0,
+      toleranceDeg: 2.5,
+      holdRequired: 2.8,
+      hint: "Final ascent: hold dead level at 0° to master the mountain!",
     },
   ];
+  let level3ShiftTimer = 12;
   let challengeIndex = 0;
   let challengeHold = 0; // seconds held within tolerance
   let challengeHoldRequired = switchbacks[0].holdRequired;
@@ -200,7 +222,9 @@
   }
 
   function getCurrentLevel() {
-    return challengeIndex < 3 ? 1 : 2;
+    if (challengeIndex < 3) return 1;
+    if (challengeIndex < 7) return 2;
+    return 3;
   }
 
   function updateHUD() {
@@ -254,6 +278,7 @@
     gravityTargetAngle = 0;
     gravityDisplayAngle = 0;
     gravityFlash = 0;
+    level3ShiftTimer = 12;
 
     beam.angle = 0;
     beam.angularVel = 0;
@@ -394,6 +419,20 @@
     gravityDisplayAngle += angleDiff * Math.min(1, dt * 6);
     if (gravityFlash > 0) {
       gravityFlash = Math.max(0, gravityFlash - dt);
+    }
+
+    // Level 3 periodic ambient gravity shifts
+    if (getCurrentLevel() >= 3) {
+      level3ShiftTimer -= dt;
+      if (level3ShiftTimer <= 0) {
+        level3ShiftTimer = 12;
+        gravityStep = (gravityStep + 1) % 4;
+        gravityTargetAngle += Math.PI / 2;
+        gravityFlash = 1.6;
+        screenShake = Math.max(screenShake, 7);
+        playTone(240, 0.16, "sawtooth", 0.05);
+        setTimeout(() => playTone(180, 0.22, "triangle", 0.06), 110);
+      }
     }
 
     if (comboTimer > 0) {
@@ -716,14 +755,34 @@
   function drawMountainPaths() {
     ctx.save();
 
-    // Distant ridge (Level 2 features steeper twin alpine peaks)
-    const isLevel2 = getCurrentLevel() >= 2;
-    ctx.fillStyle = isLevel2 ? "rgba(116, 94, 68, 0.34)" : "rgba(148, 114, 70, 0.28)";
-    ctx.strokeStyle = isLevel2 ? "rgba(74, 52, 28, 0.48)" : "rgba(96, 66, 34, 0.38)";
+    // Distant ridge (Level 2: twin peaks, Level 3: jagged triple alpine crags)
+    const lvl = getCurrentLevel();
+    const isLevel2 = lvl >= 2;
+    const isLevel3 = lvl >= 3;
+    ctx.fillStyle = isLevel3
+      ? "rgba(86, 66, 52, 0.42)"
+      : isLevel2
+        ? "rgba(116, 94, 68, 0.34)"
+        : "rgba(148, 114, 70, 0.28)";
+    ctx.strokeStyle = isLevel3
+      ? "rgba(52, 34, 22, 0.58)"
+      : isLevel2
+        ? "rgba(74, 52, 28, 0.48)"
+        : "rgba(96, 66, 34, 0.38)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(0, height);
-    if (isLevel2) {
+    if (isLevel3) {
+      ctx.lineTo(0, height * 0.48);
+      ctx.lineTo(width * 0.1, height * 0.22);
+      ctx.lineTo(width * 0.22, height * 0.46);
+      ctx.lineTo(width * 0.34, height * 0.16);
+      ctx.lineTo(width * 0.48, height * 0.42);
+      ctx.lineTo(width * 0.62, height * 0.14);
+      ctx.lineTo(width * 0.74, height * 0.4);
+      ctx.lineTo(width * 0.88, height * 0.2);
+      ctx.lineTo(width, height * 0.44);
+    } else if (isLevel2) {
       ctx.lineTo(0, height * 0.56);
       ctx.lineTo(width * 0.12, height * 0.34);
       ctx.lineTo(width * 0.24, height * 0.52);
@@ -841,6 +900,25 @@
       ctx.moveTo(sx2, sy2 - 20);
       ctx.lineTo(sx2 + 14, sy2 - 15);
       ctx.lineTo(sx2, sy2 - 10);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Level 3 third golden summit beacon flag
+    if (isLevel3) {
+      const sx3 = width * 0.88;
+      const sy3 = height * 0.2;
+      ctx.strokeStyle = "#3a2510";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sx3, sy3);
+      ctx.lineTo(sx3, sy3 - 22);
+      ctx.stroke();
+      ctx.fillStyle = "#d9a441";
+      ctx.beginPath();
+      ctx.moveTo(sx3, sy3 - 22);
+      ctx.lineTo(sx3 + 15, sy3 - 17);
+      ctx.lineTo(sx3, sy3 - 12);
       ctx.closePath();
       ctx.fill();
     }
