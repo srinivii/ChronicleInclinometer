@@ -83,6 +83,13 @@
   let actionCount = 0;
   let inkTime = 60;
 
+  // Gravity rotates 90° clockwise every 5 player actions
+  const gravityLabels = ["DOWN", "LEFT", "UP", "RIGHT"];
+  let gravityStep = 0; // 0: down, 1: left, 2: up, 3: right
+  let gravityTargetAngle = 0;
+  let gravityDisplayAngle = 0;
+  let gravityFlash = 0;
+
   // Input state
   const input = {
     left: false,
@@ -240,6 +247,10 @@
     screenShake = 0;
     actionCount = 0;
     inkTime = 60;
+    gravityStep = 0;
+    gravityTargetAngle = 0;
+    gravityDisplayAngle = 0;
+    gravityFlash = 0;
 
     beam.angle = 0;
     beam.angularVel = 0;
@@ -373,6 +384,13 @@
       screenShake = Math.max(0, screenShake - dt * 28);
     }
 
+    // Smoothly animate gravity rotation toward target 90° clockwise step
+    const angleDiff = gravityTargetAngle - gravityDisplayAngle;
+    gravityDisplayAngle += angleDiff * Math.min(1, dt * 6);
+    if (gravityFlash > 0) {
+      gravityFlash = Math.max(0, gravityFlash - dt);
+    }
+
     if (comboTimer > 0) {
       comboTimer -= dt;
       if (comboTimer <= 0) {
@@ -424,9 +442,9 @@
     if (input.lengthen) beam.halfLength = Math.min(maxLen, beam.halfLength + lengthSpeed * dt);
     if (input.shorten) beam.halfLength = Math.max(minLen, beam.halfLength - lengthSpeed * dt);
 
-    // Orb rolling physics along tilted beam + optional Q/E manual nudge
+    // Orb rolling physics along tilted beam + rotated gravity direction + Q/E nudge
     const gravity = 820;
-    orb.vel += Math.sin(beam.angle) * gravity * dt;
+    orb.vel += Math.sin(beam.angle - gravityDisplayAngle) * gravity * dt;
     if (input.nudgeLeft) orb.vel -= 480 * dt;
     if (input.nudgeRight) orb.vel += 480 * dt;
     orb.vel *= Math.pow(0.65, dt); // rolling damping
@@ -1210,6 +1228,69 @@
     drawBeamAndOrb(pivot);
     drawParticles();
     drawChallengeBanner();
+    drawGravityIndicator();
+
+    ctx.restore();
+  }
+
+  function drawGravityIndicator() {
+    const cx = width - 54;
+    const cy = 54;
+    const r = 26;
+    const pulse = gravityFlash > 0 ? 1 + Math.sin(gravityFlash * 14) * 0.14 : 1;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(pulse, pulse);
+
+    // Outer highlight ring during a 90° rotation
+    if (gravityFlash > 0) {
+      ctx.strokeStyle = `rgba(142, 43, 32, ${Math.min(0.85, gravityFlash * 0.6)})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Parchment dial face
+    ctx.fillStyle = "rgba(245, 232, 198, 0.92)";
+    ctx.strokeStyle = gravityFlash > 0 ? "#8e2b20" : "#6b4720";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Animated rotating gravity arrow
+    ctx.save();
+    ctx.rotate(gravityDisplayAngle);
+    ctx.strokeStyle = "#8e2b20";
+    ctx.fillStyle = "#8e2b20";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -12);
+    ctx.lineTo(0, 11);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, 16);
+    ctx.lineTo(-6, 6);
+    ctx.lineTo(6, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Label below dial
+    ctx.fillStyle = "#3a2510";
+    ctx.font = "700 9px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`G: ${gravityLabels[gravityStep]}`, 0, r + 13);
+
+    // Next-shift countdown pips (actions remaining before next 90° turn)
+    const mod = actionCount % 5;
+    ctx.fillStyle = "#6b4720";
+    ctx.font = "600 9px Georgia, serif";
+    ctx.fillText(`${5 - mod} left`, 0, r + 24);
 
     ctx.restore();
   }
@@ -1305,6 +1386,14 @@
         key === " "
       ) {
         actionCount += 1;
+        if (actionCount % 5 === 0) {
+          gravityStep = (gravityStep + 1) % 4;
+          gravityTargetAngle += Math.PI / 2;
+          gravityFlash = 1.6;
+          screenShake = Math.max(screenShake, 6);
+          playTone(260, 0.16, "sawtooth", 0.05);
+          setTimeout(() => playTone(195, 0.22, "triangle", 0.06), 110);
+        }
       }
     }
     if (key === "arrowleft" || key === "a") input.left = true;
