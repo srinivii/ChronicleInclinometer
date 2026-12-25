@@ -260,6 +260,7 @@
   let challengeHold = 0; // seconds held within tolerance
   let challengeHoldRequired = switchbacks[0].holdRequired;
   let challengeToleranceDeg = switchbacks[0].toleranceDeg;
+  let stuckTimer = 0;
 
   function resize() {
     const rect = canvas.parentElement.getBoundingClientRect();
@@ -365,6 +366,7 @@
     marginaliaTimer = 2.8;
     challengeIndex = Math.max(0, Math.min(startPass, switchbacks.length - 1));
     challengeHold = 0;
+    stuckTimer = 0;
     const ch = switchbacks[challengeIndex];
     challengeToleranceDeg = ch.toleranceDeg;
     challengeHoldRequired = ch.holdRequired;
@@ -603,6 +605,7 @@
     challengeHoldRequired = currentChallenge.holdRequired;
     const currentDeg = (beam.angle * 180) / Math.PI;
     if (Math.abs(currentDeg - currentChallenge.targetDeg) <= challengeToleranceDeg) {
+      stuckTimer = 0;
       challengeHold += dt;
       if (challengeHold >= challengeHoldRequired) {
         const finishedLvl = getCurrentLevel();
@@ -663,6 +666,7 @@
         updateHUD();
       }
     } else {
+      stuckTimer += dt;
       challengeHold = Math.max(0, challengeHold - dt * 0.6);
     }
 
@@ -736,22 +740,24 @@
       }
     }
 
-    // Spawn moving & fading marginalia ink hazards
-    marginaliaTimer -= dt;
-    if (marginaliaTimer <= 0) {
-      const fromLeft = Math.random() < 0.5;
-      const lvl = getCurrentLevel();
-      marginalia.push({
-        x: fromLeft ? -28 : width + 28,
-        y: height * (0.28 + Math.random() * 0.46),
-        vx: (fromLeft ? 1 : -1) * (48 + Math.random() * 38 + (lvl - 1) * 20),
-        vy: (Math.random() - 0.5) * (lvl >= 4 ? 30 : 18),
-        radius: lvl >= 4 ? 20 : 17,
-        glyph: marginaliaGlyphs[Math.floor(Math.random() * marginaliaGlyphs.length)],
-        age: 0,
-        life: 6.5 + Math.random() * 2.5,
-      });
-      marginaliaTimer = Math.max(1.4, 4.2 - (lvl - 1) * 0.9) + Math.random() * 1.1;
+    // Spawn moving & fading marginalia ink hazards (Levels 4 & 5 only)
+    const inkLevel = getCurrentLevel();
+    if (inkLevel >= 4) {
+      marginaliaTimer -= dt;
+      if (marginaliaTimer <= 0) {
+        const fromLeft = Math.random() < 0.5;
+        marginalia.push({
+          x: fromLeft ? -28 : width + 28,
+          y: height * (0.28 + Math.random() * 0.46),
+          vx: (fromLeft ? 1 : -1) * (48 + Math.random() * 38 + (inkLevel - 1) * 20),
+          vy: (Math.random() - 0.5) * (inkLevel >= 4 ? 30 : 18),
+          radius: inkLevel >= 4 ? 20 : 17,
+          glyph: marginaliaGlyphs[Math.floor(Math.random() * marginaliaGlyphs.length)],
+          age: 0,
+          life: 6.5 + Math.random() * 2.5,
+        });
+        marginaliaTimer = Math.max(1.4, 4.2 - (inkLevel - 1) * 0.9) + Math.random() * 1.1;
+      }
     }
 
     // Update marginalia ink & check collision against the orb when dark/solid
@@ -1519,6 +1525,7 @@
   }
 
   function drawGravityIndicator() {
+    if (getCurrentLevel() < 3) return;
     const cx = width - 54;
     const cy = 54;
     const r = 26;
@@ -1628,11 +1635,22 @@
       ctx.fill();
     }
 
-    // Coaching hint for easy Level 1 puzzles & tips
-    if (ch.hint) {
-      ctx.fillStyle = "#5c3b18";
-      ctx.font = "italic 11px Georgia, serif";
-      ctx.fillText(ch.hint, width / 2, by + 48);
+    // Coaching hint for easy Level 1 puzzles, plus stuck-player directional nudge
+    const currentDeg = (beam.angle * 180) / Math.PI;
+    let hintText = ch.hint;
+    if (stuckTimer >= 6 && Math.abs(currentDeg - ch.targetDeg) > challengeToleranceDeg) {
+      if (ch.targetDeg === 0) {
+        hintText = "Hint: Press Space to level straight to 0°!";
+      } else if (currentDeg < ch.targetDeg) {
+        hintText = `Hint: Hold → / D to tilt right toward ${targetLabel}`;
+      } else {
+        hintText = `Hint: Hold ← / A to tilt left toward ${targetLabel}`;
+      }
+    }
+    if (hintText) {
+      ctx.fillStyle = stuckTimer >= 6 ? "#7c1f16" : "#5c3b18";
+      ctx.font = stuckTimer >= 6 ? "700 11px Georgia, serif" : "italic 11px Georgia, serif";
+      ctx.fillText(hintText, width / 2, by + 48);
     }
 
     ctx.restore();
@@ -1671,7 +1689,7 @@
         key === " "
       ) {
         actionCount += 1;
-        if (actionCount % 5 === 0) {
+        if (getCurrentLevel() >= 3 && actionCount % 5 === 0) {
           gravityStep = (gravityStep + 1) % 4;
           gravityTargetAngle += Math.PI / 2;
           gravityFlash = 1.6;
