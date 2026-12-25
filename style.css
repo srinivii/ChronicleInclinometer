@@ -264,6 +264,38 @@ body {
   gap: 10px;
 }
 
+.menu-row {
+  display: flex;
+  gap: 10px;
+}
+
+.parchment-btn.small {
+  padding: 9px 12px;
+  font-size: 0.9rem;
+}
+
+.parchment-btn[hidden] {
+  display: none;
+}
+
+.level-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.level-btn {
+  padding: 12px 4px;
+  font-size: 0.9rem;
+}
+
+.level-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.5);
+}
+
 .parchment-btn {
   width: 100%;
   padding: 11px 18px;

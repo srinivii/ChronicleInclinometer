@@ -16,6 +16,12 @@
   const overlayTitleEl = document.getElementById("overlayTitle");
   const overlayDescEl = document.getElementById("overlayDesc");
   const startBtn = document.getElementById("startBtn");
+  const levelsBtn = document.getElementById("levelsBtn");
+  const levelsBackBtn = document.getElementById("levelsBackBtn");
+  const levelsView = document.getElementById("levelsView");
+  const levelBtns = Array.from(document.querySelectorAll(".level-btn"));
+  const restartBtn = document.getElementById("restartBtn");
+  const menuBtn = document.getElementById("menuBtn");
   const instructionsBtn = document.getElementById("instructionsBtn");
   const soundBtn = document.getElementById("soundBtn");
   const backBtn = document.getElementById("backBtn");
@@ -27,6 +33,11 @@
 
   const BEST_SCORE_KEY = "chronicle-inclinometer-best";
   const SOUND_KEY = "chronicle-inclinometer-sound";
+  const UNLOCKED_KEY = "chronicle-inclinometer-unlocked";
+
+  let unlockedLevel = Math.min(5, Math.max(1, Number(localStorage.getItem(UNLOCKED_KEY) || 1)));
+  const levelStartPass = [0, 0, 3, 7, 10, 13]; // 1-indexed level -> starting challengeIndex
+  const levelEndPass = [0, 2, 6, 9, 12, 15]; // 1-indexed level -> ending challengeIndex
 
   let soundEnabled = localStorage.getItem(SOUND_KEY) !== "off";
   let audioCtx = null;
@@ -297,19 +308,33 @@
     }
   }
 
+  function updateLevelButtons() {
+    for (const btn of levelBtns) {
+      const lvl = Number(btn.dataset.level);
+      const locked = lvl > unlockedLevel;
+      btn.disabled = locked;
+      btn.textContent = locked ? `🔒 ${lvl}` : `Lv. ${lvl}`;
+    }
+  }
+
   function setOverlay(visible, title, desc, buttonText) {
     overlayEl.classList.toggle("visible", visible);
     if (visible) {
       menuView.hidden = false;
       instructionsView.hidden = true;
+      levelsView.hidden = true;
+      const inRun = state === "paused" || state === "levelwin" || state === "gameover";
+      restartBtn.hidden = !inRun;
+      menuBtn.hidden = !inRun;
+      updateLevelButtons();
     }
     if (title) overlayTitleEl.textContent = title;
     if (desc) overlayDescEl.textContent = desc;
     if (buttonText) startBtn.innerHTML = `&#9654;&nbsp; ${buttonText}`;
   }
 
-  function resetGame() {
-    score = 0;
+  function resetGame(startPass = 0) {
+    score = startPass === 0 ? 0 : score;
     combo = 1;
     comboTimer = 0;
     lives = 3;
@@ -337,13 +362,16 @@
     particles = [];
     marginalia = [];
     marginaliaTimer = 2.8;
-    challengeIndex = 0;
+    challengeIndex = startPass;
     challengeHold = 0;
+    const ch = switchbacks[challengeIndex];
+    challengeToleranceDeg = ch.toleranceDeg;
+    challengeHoldRequired = ch.holdRequired;
     updateHUD();
   }
 
-  function startGame() {
-    resetGame();
+  function startGame(startPass = 0) {
+    resetGame(startPass);
     state = "playing";
     setOverlay(false);
     lastTime = performance.now();
@@ -375,6 +403,7 @@
     updateHUD();
 
     if (lives <= 0) {
+      const failedLvl = getCurrentLevel();
       state = "gameover";
       if (score > bestScore) {
         bestScore = score;
@@ -383,9 +412,9 @@
       }
       setOverlay(
         true,
-        "Out of Balance",
-        `Final score: ${score}  |  Best: ${bestScore}`,
-        "Play Again"
+        `Level ${failedLvl} Failed`,
+        `Out of balance! Score: ${score}  |  Best: ${bestScore}  |  Unlocked: Lv.${unlockedLevel}`,
+        `Retry Level ${failedLvl}`
       );
       return;
     }
@@ -550,6 +579,7 @@
     // Ink time countdown
     inkTime -= dt;
     if (inkTime <= 0) {
+      const failedLvl = getCurrentLevel();
       inkTime = 0;
       state = "gameover";
       if (score > bestScore) {
@@ -559,9 +589,9 @@
       updateHUD();
       setOverlay(
         true,
-        "Out of Ink",
-        `Final score: ${score}  |  Pass reached: ${challengeIndex + 1}`,
-        "Play Again"
+        `Level ${failedLvl} Failed`,
+        `Out of ink! Score: ${score}  |  Best: ${bestScore}  |  Unlocked: Lv.${unlockedLevel}`,
+        `Retry Level ${failedLvl}`
       );
       return;
     }
@@ -574,27 +604,46 @@
     if (Math.abs(currentDeg - currentChallenge.targetDeg) <= challengeToleranceDeg) {
       challengeHold += dt;
       if (challengeHold >= challengeHoldRequired) {
+        const finishedLvl = getCurrentLevel();
+        const isLevelEnd = challengeIndex === levelEndPass[finishedLvl];
         challengeHold = 0;
         challengeIndex += 1;
-        if (challengeIndex >= switchbacks.length) {
-          score += 200 * combo;
+
+        if (isLevelEnd) {
+          score += (finishedLvl === 5 ? 200 : 100) * combo;
           if (score > bestScore) {
             bestScore = score;
             localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
           }
-          state = "gameover";
-          updateHUD();
           playTone(523, 0.14, "triangle", 0.08);
           setTimeout(() => playTone(659, 0.14, "triangle", 0.08), 110);
           setTimeout(() => playTone(784, 0.28, "triangle", 0.09), 220);
+
+          if (finishedLvl >= 5) {
+            state = "gameover";
+            updateHUD();
+            setOverlay(
+              true,
+              "Chronicle Mastered!",
+              `Level 5 Victory! Final score: ${score}  |  Best: ${bestScore}  |  Actions: ${actionCount}`,
+              "Play Again"
+            );
+            return;
+          }
+
+          unlockedLevel = Math.max(unlockedLevel, finishedLvl + 1);
+          localStorage.setItem(UNLOCKED_KEY, String(unlockedLevel));
+          state = "levelwin";
+          updateHUD();
           setOverlay(
             true,
-            "Chronicle Mastered!",
-            `Victory! Final score: ${score}  |  Best: ${bestScore}  |  Actions: ${actionCount}`,
-            "Play Again"
+            `Level ${finishedLvl} Complete!`,
+            `Level ${finishedLvl + 1} unlocked! Score: ${score}  |  Ink left: ${Math.ceil(inkTime)}s  |  Actions: ${actionCount}`,
+            `Play Level ${finishedLvl + 1}`
           );
           return;
         }
+
         const nextChallenge = switchbacks[challengeIndex];
         challengeToleranceDeg = nextChallenge.toleranceDeg;
         challengeHoldRequired = nextChallenge.holdRequired;
@@ -1717,14 +1766,24 @@
     playTone(392, 0.09, "triangle", 0.06);
     if (state === "paused") {
       togglePause();
+    } else if (state === "levelwin") {
+      // Advance directly to the newly unlocked level
+      startGame(challengeIndex);
+    } else if (state === "gameover") {
+      // Retry the failed level if not a full victory, else restart from Level 1
+      const retryStart = overlayTitleEl.textContent.includes("Mastered")
+        ? 0
+        : levelStartPass[getCurrentLevel()];
+      startGame(retryStart);
     } else {
-      startGame();
+      startGame(0);
     }
   });
 
   instructionsBtn.addEventListener("click", () => {
     playTone(330, 0.08, "triangle", 0.05);
     menuView.hidden = true;
+    levelsView.hidden = true;
     instructionsView.hidden = false;
   });
 
@@ -1732,6 +1791,46 @@
     playTone(294, 0.08, "triangle", 0.05);
     instructionsView.hidden = true;
     menuView.hidden = false;
+  });
+
+  levelsBtn.addEventListener("click", () => {
+    playTone(330, 0.08, "triangle", 0.05);
+    updateLevelButtons();
+    menuView.hidden = true;
+    instructionsView.hidden = true;
+    levelsView.hidden = false;
+  });
+
+  levelsBackBtn.addEventListener("click", () => {
+    playTone(294, 0.08, "triangle", 0.05);
+    levelsView.hidden = true;
+    menuView.hidden = false;
+  });
+
+  for (const btn of levelBtns) {
+    btn.addEventListener("click", () => {
+      const lvl = Number(btn.dataset.level);
+      if (lvl > unlockedLevel) return;
+      playTone(440, 0.09, "triangle", 0.06);
+      startGame(levelStartPass[lvl]);
+    });
+  }
+
+  restartBtn.addEventListener("click", () => {
+    playTone(392, 0.09, "triangle", 0.06);
+    startGame(levelStartPass[getCurrentLevel()]);
+  });
+
+  menuBtn.addEventListener("click", () => {
+    playTone(294, 0.08, "triangle", 0.05);
+    state = "menu";
+    resetGame(0);
+    setOverlay(
+      true,
+      "Chronicle Inclinometer",
+      "Balance the brass beam to guide the celestial orb, gather falling golden chronos, and avoid iron weights.",
+      "Play"
+    );
   });
 
   soundBtn.addEventListener("click", () => {
