@@ -38,19 +38,60 @@
       <canvas id="gameCanvas" aria-label="Chronicle Inclinometer game canvas"></canvas>
 
       <div id="overlay" class="overlay visible">
-        <div class="card">
-          <p class="eyebrow">2D HTML5 CANVAS GAME</p>
-          <h1 id="overlayTitle">Chronicle Inclinometer</h1>
-          <p id="overlayDesc" class="desc">
-            Tilt the brass beam to guide the orb, catch falling golden chronos,
-            and dodge iron weights.
-          </p>
-          <div class="controls-hint">
-            <span><kbd>&larr;</kbd> <kbd>&rarr;</kbd> or <kbd>A</kbd> <kbd>D</kbd> Tilt</span>
-            <span><kbd>P</kbd> Pause</span>
-            <span><kbd>R</kbd> Restart</span>
+        <div class="parchment-card" role="dialog" aria-labelledby="overlayTitle">
+          <div class="corner tl" aria-hidden="true"></div>
+          <div class="corner tr" aria-hidden="true"></div>
+          <div class="corner bl" aria-hidden="true"></div>
+          <div class="corner br" aria-hidden="true"></div>
+
+          <div id="menuView">
+            <div class="wax-seal" aria-hidden="true">&#9878;</div>
+            <p class="eyebrow">ROYAL GUILD OF HOROLOGY</p>
+            <h1 id="overlayTitle">Chronicle Inclinometer</h1>
+            <div class="divider" aria-hidden="true"><span>&#10022;</span></div>
+            <p id="overlayDesc" class="desc">
+              Balance the brass beam to guide the celestial orb, gather falling
+              golden chronos, and avoid iron weights.
+            </p>
+            <div class="menu-actions">
+              <button id="startBtn" class="parchment-btn primary" type="button">
+                &#9654;&nbsp; Play
+              </button>
+              <button id="instructionsBtn" class="parchment-btn" type="button">
+                &#128220;&nbsp; Instructions
+              </button>
+              <button id="soundBtn" class="parchment-btn" type="button" aria-pressed="true">
+                &#128266;&nbsp; Sound: On
+              </button>
+            </div>
           </div>
-          <button id="startBtn" class="primary-btn" type="button">Play</button>
+
+          <div id="instructionsView" class="instructions-view" hidden>
+            <p class="eyebrow">FIELD MANUAL</p>
+            <h2 class="sub-title">How to Play</h2>
+            <div class="divider" aria-hidden="true"><span>&#10022;</span></div>
+            <ul class="instructions-list">
+              <li>
+                <strong>Tilt the Beam:</strong> Use <kbd>&larr;</kbd> <kbd>&rarr;</kbd> or
+                <kbd>A</kbd> <kbd>D</kbd> (or drag on the canvas) to tilt the brass inclinometer.
+              </li>
+              <li>
+                <strong>Gather Chronos:</strong> Roll the teal orb into falling golden diamonds
+                to earn points and build your combo multiplier.
+              </li>
+              <li>
+                <strong>Avoid Iron Weights:</strong> Spiked crimson weights cost a life on
+                contact. Do not let the orb roll off either edge of the beam.
+              </li>
+              <li>
+                <strong>Shortcuts:</strong> Press <kbd>P</kbd> to pause and <kbd>R</kbd> to
+                restart.
+              </li>
+            </ul>
+            <button id="backBtn" class="parchment-btn primary" type="button">
+              &larr;&nbsp; Back
+            </button>
+          </div>
         </div>
       </div>
     </main>

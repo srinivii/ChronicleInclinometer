@@ -12,11 +12,53 @@
   const overlayTitleEl = document.getElementById("overlayTitle");
   const overlayDescEl = document.getElementById("overlayDesc");
   const startBtn = document.getElementById("startBtn");
+  const instructionsBtn = document.getElementById("instructionsBtn");
+  const soundBtn = document.getElementById("soundBtn");
+  const backBtn = document.getElementById("backBtn");
+  const menuView = document.getElementById("menuView");
+  const instructionsView = document.getElementById("instructionsView");
   const pauseBtn = document.getElementById("pauseBtn");
   const tiltLeftBtn = document.getElementById("tiltLeftBtn");
   const tiltRightBtn = document.getElementById("tiltRightBtn");
 
   const BEST_SCORE_KEY = "chronicle-inclinometer-best";
+  const SOUND_KEY = "chronicle-inclinometer-sound";
+
+  let soundEnabled = localStorage.getItem(SOUND_KEY) !== "off";
+  let audioCtx = null;
+
+  function playTone(freq, duration, type = "triangle", volume = 0.08) {
+    if (!soundEnabled) return;
+    try {
+      if (!audioCtx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        audioCtx = new AudioCtx();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    } catch {
+      // Ignore audio errors on restricted environments
+    }
+  }
+
+  function updateSoundButton() {
+    soundBtn.setAttribute("aria-pressed", String(soundEnabled));
+    soundBtn.innerHTML = soundEnabled
+      ? "&#128266;&nbsp; Sound: On"
+      : "&#128263;&nbsp; Sound: Off";
+  }
 
   // Logical viewport dimensions (updated on resize)
   let width = 800;
@@ -84,9 +126,13 @@
 
   function setOverlay(visible, title, desc, buttonText) {
     overlayEl.classList.toggle("visible", visible);
+    if (visible) {
+      menuView.hidden = false;
+      instructionsView.hidden = true;
+    }
     if (title) overlayTitleEl.textContent = title;
     if (desc) overlayDescEl.textContent = desc;
-    if (buttonText) startBtn.textContent = buttonText;
+    if (buttonText) startBtn.innerHTML = `&#9654;&nbsp; ${buttonText}`;
   }
 
   function resetGame() {
@@ -136,6 +182,7 @@
     combo = 1;
     comboTimer = 0;
     screenShake = 10;
+    playTone(150, 0.28, "sawtooth", 0.08);
     spawnBurst(reasonX, reasonY, color, 18);
     updateHUD();
 
@@ -290,6 +337,7 @@
             localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
           }
           spawnBurst(item.x, item.y, "#f4c96b", 12);
+          playTone(520 + combo * 45, 0.14, "triangle", 0.07);
           updateHUD();
         } else {
           items.splice(i, 1);
@@ -568,10 +616,32 @@
   bindHold(tiltRightBtn, "right");
 
   startBtn.addEventListener("click", () => {
+    playTone(392, 0.09, "triangle", 0.06);
     if (state === "paused") {
       togglePause();
     } else {
       startGame();
+    }
+  });
+
+  instructionsBtn.addEventListener("click", () => {
+    playTone(330, 0.08, "triangle", 0.05);
+    menuView.hidden = true;
+    instructionsView.hidden = false;
+  });
+
+  backBtn.addEventListener("click", () => {
+    playTone(294, 0.08, "triangle", 0.05);
+    instructionsView.hidden = true;
+    menuView.hidden = false;
+  });
+
+  soundBtn.addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    localStorage.setItem(SOUND_KEY, soundEnabled ? "on" : "off");
+    updateSoundButton();
+    if (soundEnabled) {
+      playTone(440, 0.1, "triangle", 0.06);
     }
   });
 
@@ -582,6 +652,7 @@
   });
 
   // Init
+  updateSoundButton();
   resize();
   updateHUD();
   lastTime = performance.now();
