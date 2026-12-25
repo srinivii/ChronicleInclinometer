@@ -99,6 +99,12 @@
     radius: 15,
   };
 
+  // Plumb bobs hanging from both beam ends (simple damped pendulum physics)
+  const plumbs = [
+    { side: -1, angle: 0, angVel: 0, length: 64 },
+    { side: 1, angle: 0, angVel: 0, length: 64 },
+  ];
+
   let items = [];
   let particles = [];
 
@@ -148,6 +154,10 @@
     beam.angularVel = 0;
     orb.pos = 0;
     orb.vel = 0;
+    for (const p of plumbs) {
+      p.angle = 0;
+      p.angVel = 0;
+    }
 
     items = [];
     particles = [];
@@ -278,6 +288,7 @@
     }
 
     // Beam tilt control
+    const prevBeamAngle = beam.angle;
     let targetInput = 0;
     if (input.pointerTilt !== null) {
       targetInput = input.pointerTilt;
@@ -294,6 +305,16 @@
       beam.angle *= Math.pow(0.25, dt);
     }
     beam.angle = Math.max(-beam.maxAngle, Math.min(beam.maxAngle, beam.angle));
+    beam.angularVel = (beam.angle - prevBeamAngle) / Math.max(dt, 0.001);
+
+    // Update hanging plumb bobs with damped pendulum swing
+    for (const p of plumbs) {
+      const accel = -18 * Math.sin(p.angle) - p.side * beam.angularVel * 0.45;
+      p.angVel += accel * dt;
+      p.angVel *= Math.pow(0.22, dt);
+      p.angle += p.angVel * dt;
+      p.angle = Math.max(-0.55, Math.min(0.55, p.angle));
+    }
 
     // Orb rolling physics along tilted beam
     const gravity = 820;
@@ -366,32 +387,281 @@
     }
   }
 
-  function drawBackground(pivot) {
-    // Subtle radial dial arcs behind the inclinometer
+  function drawParchmentBackground() {
+    const grad = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.42,
+      Math.min(width, height) * 0.1,
+      width * 0.5,
+      height * 0.5,
+      Math.max(width, height) * 0.78
+    );
+    grad.addColorStop(0, "#f5e8c6");
+    grad.addColorStop(0.58, "#e6cf9b");
+    grad.addColorStop(1, "#c8a468");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle cartographic grid lines
     ctx.save();
-    ctx.strokeStyle = "rgba(217, 164, 65, 0.09)";
+    ctx.strokeStyle = "rgba(107, 71, 32, 0.11)";
     ctx.lineWidth = 1;
-    const dialRadius = beam.halfLength + 26;
+    const step = 64;
+    for (let x = step; x < width; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height);
+      ctx.stroke();
+    }
+    for (let y = step; y < height; y += step) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+      ctx.stroke();
+    }
 
+    // Inner double ink frame
+    ctx.strokeStyle = "rgba(92, 59, 24, 0.35)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(10, 10, width - 20, height - 20);
+    ctx.strokeStyle = "rgba(92, 59, 24, 0.2)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(15, 15, width - 30, height - 30);
+
+    // Faint compass rose in top-left corner
+    const cx = 62;
+    const cy = 62;
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = "rgba(92, 59, 24, 0.28)";
+    ctx.fillStyle = "rgba(139, 46, 33, 0.26)";
     ctx.beginPath();
-    ctx.arc(pivot.x, pivot.y, dialRadius, Math.PI, 0, false);
+    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let i = 0; i < 4; i += 1) {
+      ctx.save();
+      ctx.rotate((i * Math.PI) / 2);
+      ctx.beginPath();
+      ctx.moveTo(0, -28);
+      ctx.lineTo(4, -5);
+      ctx.lineTo(0, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0, -28);
+      ctx.lineTo(-4, -5);
+      ctx.lineTo(0, 0);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawMountainPaths() {
+    ctx.save();
+
+    // Distant ridge
+    ctx.fillStyle = "rgba(148, 114, 70, 0.28)";
+    ctx.strokeStyle = "rgba(96, 66, 34, 0.38)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, height);
+    ctx.lineTo(0, height * 0.62);
+    ctx.lineTo(width * 0.14, height * 0.44);
+    ctx.lineTo(width * 0.28, height * 0.56);
+    ctx.lineTo(width * 0.46, height * 0.32);
+    ctx.lineTo(width * 0.62, height * 0.5);
+    ctx.lineTo(width * 0.78, height * 0.36);
+    ctx.lineTo(width * 0.92, height * 0.52);
+    ctx.lineTo(width, height * 0.44);
+    ctx.lineTo(width, height);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
 
+    // Near ridge
+    ctx.fillStyle = "rgba(122, 86, 48, 0.3)";
+    ctx.strokeStyle = "rgba(74, 48, 22, 0.48)";
+    ctx.lineWidth = 1.75;
     ctx.beginPath();
-    ctx.arc(pivot.x, pivot.y, dialRadius * 0.65, Math.PI, 0, false);
+    ctx.moveTo(0, height);
+    ctx.lineTo(0, height * 0.76);
+    ctx.lineTo(width * 0.18, height * 0.62);
+    ctx.lineTo(width * 0.33, height * 0.7);
+    ctx.lineTo(width * 0.52, height * 0.54);
+    ctx.lineTo(width * 0.72, height * 0.68);
+    ctx.lineTo(width * 0.88, height * 0.58);
+    ctx.lineTo(width, height * 0.66);
+    ctx.lineTo(width, height);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
 
-    // Degree tick marks along the upper arc
-    for (let deg = -60; deg <= 60; deg += 15) {
+    // Winding dashed mountain path on the left slope
+    ctx.setLineDash([7, 7]);
+    ctx.strokeStyle = "rgba(124, 31, 22, 0.58)";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(width * 0.04, height * 0.92);
+    ctx.bezierCurveTo(
+      width * 0.14, height * 0.82,
+      width * 0.1, height * 0.72,
+      width * 0.21, height * 0.66
+    );
+    ctx.bezierCurveTo(
+      width * 0.3, height * 0.61,
+      width * 0.28, height * 0.48,
+      width * 0.46, height * 0.33
+    );
+    ctx.stroke();
+
+    // Winding dashed mountain path on the right slope
+    ctx.beginPath();
+    ctx.moveTo(width * 0.96, height * 0.92);
+    ctx.bezierCurveTo(
+      width * 0.84, height * 0.82,
+      width * 0.88, height * 0.71,
+      width * 0.76, height * 0.65
+    );
+    ctx.bezierCurveTo(
+      width * 0.66, height * 0.6,
+      width * 0.72, height * 0.46,
+      width * 0.78, height * 0.37
+    );
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Small crimson flag at the main summit
+    const sx = width * 0.46;
+    const sy = height * 0.32;
+    ctx.strokeStyle = "#4a3016";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx, sy - 20);
+    ctx.stroke();
+    ctx.fillStyle = "#8e2b20";
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - 20);
+    ctx.lineTo(sx + 14, sy - 15);
+    ctx.lineTo(sx, sy - 10);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawInclinometerDial(pivot) {
+    const dialRadius = beam.halfLength + 24;
+    ctx.save();
+
+    // Outer brass arc
+    ctx.strokeStyle = "rgba(107, 71, 32, 0.55)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(pivot.x, pivot.y, dialRadius, Math.PI * 1.05, Math.PI * 1.95, false);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(107, 71, 32, 0.25)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(pivot.x, pivot.y, dialRadius - 18, Math.PI * 1.08, Math.PI * 1.92, false);
+    ctx.stroke();
+
+    // Degree tick marks & labels
+    ctx.font = "600 10px Georgia, serif";
+    ctx.fillStyle = "#5c3b18";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (let deg = -60; deg <= 60; deg += 10) {
       const rad = ((deg - 90) * Math.PI) / 180;
-      const inner = deg % 30 === 0 ? dialRadius - 12 : dialRadius - 6;
+      const isMajor = deg % 30 === 0;
+      const inner = isMajor ? dialRadius - 14 : dialRadius - 7;
+      ctx.strokeStyle = isMajor ? "#5c3b18" : "rgba(92, 59, 24, 0.45)";
+      ctx.lineWidth = isMajor ? 2 : 1;
       ctx.beginPath();
       ctx.moveTo(pivot.x + Math.cos(rad) * inner, pivot.y + Math.sin(rad) * inner);
       ctx.lineTo(pivot.x + Math.cos(rad) * dialRadius, pivot.y + Math.sin(rad) * dialRadius);
       ctx.stroke();
+
+      if (isMajor) {
+        const labelR = dialRadius + 14;
+        ctx.fillText(
+          `${deg}°`,
+          pivot.x + Math.cos(rad) * labelR,
+          pivot.y + Math.sin(rad) * labelR
+        );
+      }
     }
 
+    // Central vertical plumb reference line below the pivot
+    const refLen = Math.min(height - pivot.y - 26, 92);
+    ctx.strokeStyle = "rgba(74, 48, 22, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(pivot.x, pivot.y);
+    ctx.lineTo(pivot.x, pivot.y + refLen);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Small brass teardrop plumb bob on center reference
+    drawPlumbBobShape(pivot.x, pivot.y + refLen, 7, 13, 0);
+
+    // Angle readout badge directly under the dial
+    const degVal = Math.round((beam.angle * 180) / Math.PI);
+    const label = degVal === 0 ? "0° LEVEL" : `${degVal > 0 ? "+" : ""}${degVal}°`;
+    ctx.fillStyle = "rgba(245, 232, 198, 0.88)";
+    ctx.strokeStyle = "#6b4720";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(pivot.x - 42, pivot.y - dialRadius - 30, 84, 22, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#3a2510";
+    ctx.font = "700 11px Georgia, serif";
+    ctx.fillText(label, pivot.x, pivot.y - dialRadius - 19);
+
     ctx.restore();
+  }
+
+  function drawPlumbBobShape(x, y, rx, h, tilt) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+
+    // Brass teardrop bob
+    const bobGrad = ctx.createLinearGradient(-rx, 0, rx, 0);
+    bobGrad.addColorStop(0, "#7c541c");
+    bobGrad.addColorStop(0.45, "#f0c869");
+    bobGrad.addColorStop(1, "#6b4416");
+    ctx.fillStyle = bobGrad;
+    ctx.strokeStyle = "#3e270d";
+    ctx.lineWidth = 1.2;
+
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    ctx.quadraticCurveTo(rx, h * 0.25, rx * 0.65, 0);
+    ctx.lineTo(-rx * 0.65, 0);
+    ctx.quadraticCurveTo(-rx, h * 0.25, 0, h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Small cap ring
+    ctx.beginPath();
+    ctx.arc(0, -1, 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#d9a441";
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawBackground(pivot) {
+    drawParchmentBackground();
+    drawMountainPaths();
+    drawInclinometerDial(pivot);
   }
 
   function drawBeamAndOrb(pivot) {
@@ -468,6 +738,27 @@
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+
+    // Hanging plumb bobs suspended from both ends of the tilting beam
+    const cos = Math.cos(beam.angle);
+    const sin = Math.sin(beam.angle);
+    for (const p of plumbs) {
+      const anchorX = pivot.x + p.side * (beam.halfLength - 18) * cos;
+      const anchorY = pivot.y + p.side * (beam.halfLength - 18) * sin;
+      const bobX = anchorX + Math.sin(p.angle) * p.length;
+      const bobY = anchorY + Math.cos(p.angle) * p.length;
+
+      ctx.save();
+      ctx.strokeStyle = "rgba(62, 39, 13, 0.8)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(anchorX, anchorY);
+      ctx.lineTo(bobX, bobY);
+      ctx.stroke();
+      ctx.restore();
+
+      drawPlumbBobShape(bobX, bobY, 8, 16, -p.angle);
+    }
   }
 
   function drawItems() {
