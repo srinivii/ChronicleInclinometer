@@ -5,8 +5,12 @@
   const ctx = canvas.getContext("2d");
 
   const scoreEl = document.getElementById("score");
-  const bestEl = document.getElementById("best");
-  const comboEl = document.getElementById("combo");
+  const levelEl = document.getElementById("level");
+  const angleEl = document.getElementById("angle");
+  const balanceEl = document.getElementById("balance");
+  const actionsEl = document.getElementById("actions");
+  const progressEl = document.getElementById("progress");
+  const inkTimeEl = document.getElementById("inkTime");
   const livesEl = document.getElementById("lives");
   const overlayEl = document.getElementById("overlay");
   const overlayTitleEl = document.getElementById("overlayTitle");
@@ -76,6 +80,8 @@
   let lastTime = 0;
   let spawnTimer = 0;
   let screenShake = 0;
+  let actionCount = 0;
+  let inkTime = 60;
 
   // Input state
   const input = {
@@ -126,8 +132,6 @@
   const challengeHoldRequired = 2.4;
   const challengeToleranceDeg = 3;
 
-  bestEl.textContent = String(bestScore);
-
   function resize() {
     const rect = canvas.parentElement.getBoundingClientRect();
     width = Math.max(320, Math.floor(rect.width));
@@ -142,10 +146,29 @@
   }
 
   function updateHUD() {
+    const deg = Math.round((beam.angle * 180) / Math.PI);
+    const absDeg = Math.abs(deg);
+    const pct = Math.min(100, Math.round((challengeHold / challengeHoldRequired) * 100));
+
     scoreEl.textContent = String(score);
-    bestEl.textContent = String(bestScore);
-    comboEl.textContent = `x${combo}`;
     livesEl.textContent = String(lives);
+    levelEl.textContent = String(challengeIndex + 1);
+    angleEl.textContent = `${deg > 0 ? "+" : ""}${deg}°`;
+    actionsEl.textContent = String(actionCount);
+    progressEl.textContent = `${pct}%`;
+    inkTimeEl.textContent = `${Math.max(0, Math.ceil(inkTime))}s`;
+
+    balanceEl.classList.remove("balance-ok", "balance-warn", "balance-bad");
+    if (absDeg <= 5) {
+      balanceEl.textContent = "Balanced";
+      balanceEl.classList.add("balance-ok");
+    } else if (absDeg <= 15) {
+      balanceEl.textContent = "Caution";
+      balanceEl.classList.add("balance-warn");
+    } else {
+      balanceEl.textContent = "Unbalanced";
+      balanceEl.classList.add("balance-bad");
+    }
   }
 
   function setOverlay(visible, title, desc, buttonText) {
@@ -167,6 +190,8 @@
     elapsed = 0;
     spawnTimer = 0.5;
     screenShake = 0;
+    actionCount = 0;
+    inkTime = 60;
 
     beam.angle = 0;
     beam.angularVel = 0;
@@ -366,6 +391,25 @@
       return;
     }
 
+    // Ink time countdown
+    inkTime -= dt;
+    if (inkTime <= 0) {
+      inkTime = 0;
+      state = "gameover";
+      if (score > bestScore) {
+        bestScore = score;
+        localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
+      }
+      updateHUD();
+      setOverlay(
+        true,
+        "Out of Ink",
+        `Final score: ${score}  |  Pass reached: ${challengeIndex + 1}`,
+        "Play Again"
+      );
+      return;
+    }
+
     // Update switchback grading challenge progress
     const currentChallenge = switchbacks[challengeIndex % switchbacks.length];
     const currentDeg = (beam.angle * 180) / Math.PI;
@@ -374,6 +418,7 @@
       if (challengeHold >= challengeHoldRequired) {
         challengeHold = 0;
         challengeIndex += 1;
+        inkTime = Math.min(99, inkTime + 15);
         score += 50 * combo;
         combo = Math.min(8, combo + 1);
         comboTimer = 4.0;
@@ -472,6 +517,8 @@
         particles.splice(i, 1);
       }
     }
+
+    updateHUD();
   }
 
   function drawParchmentBackground() {
@@ -1141,6 +1188,23 @@
 
   window.addEventListener("keydown", (e) => {
     const key = e.key.toLowerCase();
+    if (!e.repeat && state === "playing") {
+      if (
+        key === "arrowleft" ||
+        key === "a" ||
+        key === "arrowright" ||
+        key === "d" ||
+        key === "arrowup" ||
+        key === "w" ||
+        key === "arrowdown" ||
+        key === "s" ||
+        key === "q" ||
+        key === "e" ||
+        key === " "
+      ) {
+        actionCount += 1;
+      }
+    }
     if (key === "arrowleft" || key === "a") input.left = true;
     if (key === "arrowright" || key === "d") input.right = true;
     if (key === "arrowup" || key === "w") input.lengthen = true;

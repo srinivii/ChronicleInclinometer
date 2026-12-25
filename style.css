@@ -51,7 +51,11 @@ body {
 .hud-group {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
+}
+
+.hud-stats {
+  flex-wrap: wrap;
 }
 
 .stat {
@@ -61,14 +65,14 @@ body {
 }
 
 .stat .label {
-  font-size: 0.65rem;
+  font-size: 0.62rem;
   letter-spacing: 0.12em;
   color: var(--muted);
   font-weight: 600;
 }
 
 .stat .value {
-  font-size: 1.25rem;
+  font-size: 1.05rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -78,6 +82,18 @@ body {
 }
 
 .stat .value.hearts {
+  color: var(--danger);
+}
+
+.stat .value.balance-ok {
+  color: #59c496;
+}
+
+.stat .value.balance-warn {
+  color: var(--brass-bright);
+}
+
+.stat .value.balance-bad {
   color: var(--danger);
 }
 
