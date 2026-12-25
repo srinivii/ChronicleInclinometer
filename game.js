@@ -199,7 +199,28 @@
       targetDeg: 0,
       toleranceDeg: 2.5,
       holdRequired: 2.8,
-      hint: "Final ascent: hold dead level at 0° to master the mountain!",
+      hint: "Hold dead level at 0° to unlock Level 4.",
+    },
+    {
+      name: "Inkwell Gorge",
+      targetDeg: 20,
+      toleranceDeg: 2.2,
+      holdRequired: 2.8,
+      hint: "Level 4: Heavy marginalia ink & rapid gravity shifts! Hold +20°.",
+    },
+    {
+      name: "Abyssal Switchback",
+      targetDeg: -20,
+      toleranceDeg: 2.2,
+      holdRequired: 2.8,
+      hint: "Balance -20° through faster drifting ink blots.",
+    },
+    {
+      name: "Grand Chronicle",
+      targetDeg: 0,
+      toleranceDeg: 2.0,
+      holdRequired: 3.0,
+      hint: "Final mastery: hold dead level at 0° for 3 full seconds!",
     },
   ];
   let level3ShiftTimer = 12;
@@ -224,7 +245,8 @@
   function getCurrentLevel() {
     if (challengeIndex < 3) return 1;
     if (challengeIndex < 7) return 2;
-    return 3;
+    if (challengeIndex < 10) return 3;
+    return 4;
   }
 
   function updateHUD() {
@@ -421,11 +443,11 @@
       gravityFlash = Math.max(0, gravityFlash - dt);
     }
 
-    // Level 3 periodic ambient gravity shifts
+    // Level 3 (12s) & Level 4 (8s) periodic ambient gravity shifts
     if (getCurrentLevel() >= 3) {
       level3ShiftTimer -= dt;
       if (level3ShiftTimer <= 0) {
-        level3ShiftTimer = 12;
+        level3ShiftTimer = getCurrentLevel() >= 4 ? 8 : 12;
         gravityStep = (gravityStep + 1) % 4;
         gravityTargetAngle += Math.PI / 2;
         gravityFlash = 1.6;
@@ -630,14 +652,14 @@
       marginalia.push({
         x: fromLeft ? -28 : width + 28,
         y: height * (0.28 + Math.random() * 0.46),
-        vx: (fromLeft ? 1 : -1) * (48 + Math.random() * 38 + (lvl - 1) * 18),
-        vy: (Math.random() - 0.5) * 18,
-        radius: 17,
+        vx: (fromLeft ? 1 : -1) * (48 + Math.random() * 38 + (lvl - 1) * 20),
+        vy: (Math.random() - 0.5) * (lvl >= 4 ? 30 : 18),
+        radius: lvl >= 4 ? 20 : 17,
         glyph: marginaliaGlyphs[Math.floor(Math.random() * marginaliaGlyphs.length)],
         age: 0,
         life: 6.5 + Math.random() * 2.5,
       });
-      marginaliaTimer = Math.max(2.2, 4.2 - (lvl - 1) * 0.9) + Math.random() * 1.4;
+      marginaliaTimer = Math.max(1.4, 4.2 - (lvl - 1) * 0.9) + Math.random() * 1.1;
     }
 
     // Update marginalia ink & check collision against the orb when dark/solid
