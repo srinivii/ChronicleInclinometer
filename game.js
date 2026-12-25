@@ -220,7 +220,28 @@
       targetDeg: 0,
       toleranceDeg: 2.0,
       holdRequired: 3.0,
-      hint: "Final mastery: hold dead level at 0° for 3 full seconds!",
+      hint: "Hold dead level at 0° to unlock the final Level 5!",
+    },
+    {
+      name: "Tempest Ridge",
+      targetDeg: 22,
+      toleranceDeg: 2.0,
+      holdRequired: 3.0,
+      hint: "Level 5 Finale: All mechanics active—hold +22°!",
+    },
+    {
+      name: "Maelstrom Hairpin",
+      targetDeg: -22,
+      toleranceDeg: 2.0,
+      holdRequired: 3.0,
+      hint: "Survive rapid gravity shifts & dense ink while holding -22°.",
+    },
+    {
+      name: "The Chronicle Apex",
+      targetDeg: 0,
+      toleranceDeg: 1.8,
+      holdRequired: 3.2,
+      hint: "Final trial: hold dead level at 0° for 3.2s to win!",
     },
   ];
   let level3ShiftTimer = 12;
@@ -246,7 +267,8 @@
     if (challengeIndex < 3) return 1;
     if (challengeIndex < 7) return 2;
     if (challengeIndex < 10) return 3;
-    return 4;
+    if (challengeIndex < 13) return 4;
+    return 5;
   }
 
   function updateHUD() {
@@ -443,11 +465,12 @@
       gravityFlash = Math.max(0, gravityFlash - dt);
     }
 
-    // Level 3 (12s) & Level 4 (8s) periodic ambient gravity shifts
-    if (getCurrentLevel() >= 3) {
+    // Level 3 (12s), Level 4 (8s), Level 5 (6s) periodic ambient gravity shifts
+    const shiftLvl = getCurrentLevel();
+    if (shiftLvl >= 3) {
       level3ShiftTimer -= dt;
       if (level3ShiftTimer <= 0) {
-        level3ShiftTimer = getCurrentLevel() >= 4 ? 8 : 12;
+        level3ShiftTimer = shiftLvl >= 5 ? 6 : shiftLvl >= 4 ? 8 : 12;
         gravityStep = (gravityStep + 1) % 4;
         gravityTargetAngle += Math.PI / 2;
         gravityFlash = 1.6;
@@ -553,7 +576,26 @@
       if (challengeHold >= challengeHoldRequired) {
         challengeHold = 0;
         challengeIndex += 1;
-        const nextChallenge = switchbacks[challengeIndex % switchbacks.length];
+        if (challengeIndex >= switchbacks.length) {
+          score += 200 * combo;
+          if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
+          }
+          state = "gameover";
+          updateHUD();
+          playTone(523, 0.14, "triangle", 0.08);
+          setTimeout(() => playTone(659, 0.14, "triangle", 0.08), 110);
+          setTimeout(() => playTone(784, 0.28, "triangle", 0.09), 220);
+          setOverlay(
+            true,
+            "Chronicle Mastered!",
+            `Victory! Final score: ${score}  |  Best: ${bestScore}  |  Actions: ${actionCount}`,
+            "Play Again"
+          );
+          return;
+        }
+        const nextChallenge = switchbacks[challengeIndex];
         challengeToleranceDeg = nextChallenge.toleranceDeg;
         challengeHoldRequired = nextChallenge.holdRequired;
         inkTime = Math.min(99, inkTime + 15);
