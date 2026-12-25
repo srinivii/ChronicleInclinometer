@@ -610,17 +610,102 @@
 
     // Angle readout badge directly under the dial
     const degVal = Math.round((beam.angle * 180) / Math.PI);
-    const label = degVal === 0 ? "0° LEVEL" : `${degVal > 0 ? "+" : ""}${degVal}°`;
-    ctx.fillStyle = "rgba(245, 232, 198, 0.88)";
-    ctx.strokeStyle = "#6b4720";
+    const absDeg = Math.abs(degVal);
+    const label = absDeg <= 1 ? "0° LEVEL" : `${degVal > 0 ? "+" : ""}${degVal}°`;
+    ctx.fillStyle = "rgba(245, 232, 198, 0.9)";
+    ctx.strokeStyle = absDeg <= 5 ? "#2e7d5a" : absDeg <= 15 ? "#8b5a24" : "#8e2b20";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.roundRect(pivot.x - 42, pivot.y - dialRadius - 30, 84, 22, 4);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = "#3a2510";
+    ctx.fillStyle = absDeg <= 5 ? "#1f5c41" : absDeg <= 15 ? "#3a2510" : "#7c1f16";
     ctx.font = "700 11px Georgia, serif";
     ctx.fillText(label, pivot.x, pivot.y - dialRadius - 19);
+
+    ctx.restore();
+  }
+
+  function drawRotatingInclinometer(pivot) {
+    const r = 34;
+    const degVal = Math.round((beam.angle * 180) / Math.PI);
+    const absDeg = Math.abs(degVal);
+
+    ctx.save();
+    ctx.translate(pivot.x, pivot.y);
+
+    // Outer brass bezel (rotates with the beam)
+    ctx.save();
+    ctx.rotate(beam.angle);
+
+    // Parchment-glass face
+    const faceGrad = ctx.createRadialGradient(0, -6, 4, 0, 0, r);
+    faceGrad.addColorStop(0, "rgba(255, 250, 232, 0.96)");
+    faceGrad.addColorStop(1, "rgba(222, 197, 146, 0.94)");
+    ctx.fillStyle = faceGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Balance-zone arc near 0° (top of the dial)
+    ctx.strokeStyle = absDeg <= 5 ? "rgba(46, 125, 90, 0.65)" : "rgba(46, 125, 90, 0.35)";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 6, -Math.PI / 2 - 0.14, -Math.PI / 2 + 0.14);
+    ctx.stroke();
+
+    // Rotating degree ticks around the inner rim
+    for (let deg = -30; deg <= 30; deg += 5) {
+      const a = -Math.PI / 2 + (deg * Math.PI) / 180;
+      const major = deg % 15 === 0;
+      const inner = major ? r - 11 : r - 7;
+      ctx.strokeStyle = deg === 0 ? "#2e7d5a" : major ? "#4a3016" : "rgba(74, 48, 22, 0.45)";
+      ctx.lineWidth = deg === 0 ? 2.2 : major ? 1.5 : 1;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+      ctx.lineTo(Math.cos(a) * (r - 3), Math.sin(a) * (r - 3));
+      ctx.stroke();
+    }
+
+    // Brass rim ring
+    ctx.strokeStyle = "#6b4720";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "#f0c869";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 1.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Fixed true-vertical needle pointing up toward 0°
+    ctx.strokeStyle = absDeg <= 5 ? "#2e7d5a" : absDeg <= 15 ? "#b36b18" : "#8e2b20";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(0, 10);
+    ctx.lineTo(0, -r + 5);
+    ctx.stroke();
+
+    // Needle tip triangle
+    ctx.fillStyle = absDeg <= 5 ? "#2e7d5a" : absDeg <= 15 ? "#b36b18" : "#8e2b20";
+    ctx.beginPath();
+    ctx.moveTo(0, -r + 2);
+    ctx.lineTo(-4, -r + 10);
+    ctx.lineTo(4, -r + 10);
+    ctx.closePath();
+    ctx.fill();
+
+    // Center pivot cap
+    ctx.fillStyle = "#d9a441";
+    ctx.strokeStyle = "#3e270d";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
 
     ctx.restore();
   }
@@ -728,16 +813,8 @@
 
     ctx.restore();
 
-    // Pivot hub
-    ctx.save();
-    ctx.fillStyle = "#2b3642";
-    ctx.strokeStyle = "#d9a441";
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(pivot.x, pivot.y, 11, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
+    // Rotating brass inclinometer mounted at the pivot
+    drawRotatingInclinometer(pivot);
 
     // Hanging plumb bobs suspended from both ends of the tilting beam
     const cos = Math.cos(beam.angle);
