@@ -189,14 +189,18 @@
     beam.halfLength = Math.min(260, Math.max(130, width * 0.34));
   }
 
+  function getCurrentLevel() {
+    return challengeIndex < 3 ? 1 : 2;
+  }
+
   function updateHUD() {
     const deg = Math.round((beam.angle * 180) / Math.PI);
     const absDeg = Math.abs(deg);
-    const pct = Math.min(100, Math.round((challengeHold / challengeHoldRequired) * 100));
+    const pct = Math.min(100, Math.round((challengeHold / Math.max(0.1, challengeHoldRequired)) * 100));
 
     scoreEl.textContent = String(score);
     livesEl.textContent = String(lives);
-    levelEl.textContent = String(challengeIndex + 1);
+    levelEl.textContent = String(getCurrentLevel());
     angleEl.textContent = `${deg > 0 ? "+" : ""}${deg}°`;
     actionsEl.textContent = String(actionCount);
     progressEl.textContent = `${pct}%`;
@@ -329,9 +333,10 @@
   function spawnItem() {
     const margin = 48;
     const x = margin + Math.random() * (width - margin * 2);
-    const hazardChance = Math.min(0.42, 0.2 + elapsed * 0.004);
+    const levelBoost = getCurrentLevel() >= 2 ? 1 : 0;
+    const hazardChance = Math.min(0.46, 0.18 + levelBoost * 0.08 + elapsed * 0.004);
     const isHazard = Math.random() < hazardChance;
-    const speedBase = 125 + Math.min(180, elapsed * 3.5);
+    const speedBase = 120 + levelBoost * 32 + Math.min(180, elapsed * 3.5);
 
     items.push({
       x,
@@ -643,20 +648,33 @@
   function drawMountainPaths() {
     ctx.save();
 
-    // Distant ridge
-    ctx.fillStyle = "rgba(148, 114, 70, 0.28)";
-    ctx.strokeStyle = "rgba(96, 66, 34, 0.38)";
+    // Distant ridge (Level 2 features steeper twin alpine peaks)
+    const isLevel2 = getCurrentLevel() >= 2;
+    ctx.fillStyle = isLevel2 ? "rgba(116, 94, 68, 0.34)" : "rgba(148, 114, 70, 0.28)";
+    ctx.strokeStyle = isLevel2 ? "rgba(74, 52, 28, 0.48)" : "rgba(96, 66, 34, 0.38)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(0, height);
-    ctx.lineTo(0, height * 0.62);
-    ctx.lineTo(width * 0.14, height * 0.44);
-    ctx.lineTo(width * 0.28, height * 0.56);
-    ctx.lineTo(width * 0.46, height * 0.32);
-    ctx.lineTo(width * 0.62, height * 0.5);
-    ctx.lineTo(width * 0.78, height * 0.36);
-    ctx.lineTo(width * 0.92, height * 0.52);
-    ctx.lineTo(width, height * 0.44);
+    if (isLevel2) {
+      ctx.lineTo(0, height * 0.56);
+      ctx.lineTo(width * 0.12, height * 0.34);
+      ctx.lineTo(width * 0.24, height * 0.52);
+      ctx.lineTo(width * 0.38, height * 0.24);
+      ctx.lineTo(width * 0.52, height * 0.46);
+      ctx.lineTo(width * 0.68, height * 0.22);
+      ctx.lineTo(width * 0.84, height * 0.44);
+      ctx.lineTo(width * 0.94, height * 0.3);
+      ctx.lineTo(width, height * 0.46);
+    } else {
+      ctx.lineTo(0, height * 0.62);
+      ctx.lineTo(width * 0.14, height * 0.44);
+      ctx.lineTo(width * 0.28, height * 0.56);
+      ctx.lineTo(width * 0.46, height * 0.32);
+      ctx.lineTo(width * 0.62, height * 0.5);
+      ctx.lineTo(width * 0.78, height * 0.36);
+      ctx.lineTo(width * 0.92, height * 0.52);
+      ctx.lineTo(width, height * 0.44);
+    }
     ctx.lineTo(width, height);
     ctx.closePath();
     ctx.fill();
@@ -714,9 +732,9 @@
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Small crimson flag at the main summit
-    const sx = width * 0.46;
-    const sy = height * 0.32;
+    // Small crimson flag(s) at the summit(s)
+    const sx = isLevel2 ? width * 0.38 : width * 0.46;
+    const sy = isLevel2 ? height * 0.24 : height * 0.32;
     ctx.strokeStyle = "#4a3016";
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -730,6 +748,34 @@
     ctx.lineTo(sx, sy - 10);
     ctx.closePath();
     ctx.fill();
+
+    // Extra Level 2 summit flag & high-ridge connecting switchback trail
+    if (isLevel2) {
+      const sx2 = width * 0.68;
+      const sy2 = height * 0.22;
+      ctx.setLineDash([5, 6]);
+      ctx.strokeStyle = "rgba(124, 31, 22, 0.5)";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy + 4);
+      ctx.quadraticCurveTo(width * 0.53, height * 0.48, sx2, sy2 + 4);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = "#4a3016";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sx2, sy2);
+      ctx.lineTo(sx2, sy2 - 20);
+      ctx.stroke();
+      ctx.fillStyle = "#2e7d5a";
+      ctx.beginPath();
+      ctx.moveTo(sx2, sy2 - 20);
+      ctx.lineTo(sx2 + 14, sy2 - 15);
+      ctx.lineTo(sx2, sy2 - 10);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     ctx.restore();
   }
@@ -1193,7 +1239,7 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(
-      `PASS ${challengeIndex + 1}: ${ch.name.toUpperCase()}  ·  GRADE ${targetLabel}`,
+      `LVL ${getCurrentLevel()} · PASS ${challengeIndex + 1}: ${ch.name.toUpperCase()}  ·  GRADE ${targetLabel}`,
       width / 2,
       by + 15
     );
