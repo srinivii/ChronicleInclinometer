@@ -101,6 +101,7 @@
     pos: 0, // position along beam (-halfLength..halfLength)
     vel: 0,
     radius: 15,
+    spin: 0, // visual roll angle in radians
   };
 
   // Plumb bobs hanging from both beam ends (simple damped pendulum physics)
@@ -291,8 +292,7 @@
       }
     }
 
-    // Beam tilt control
-    const prevBeamAngle = beam.angle;
+    // Beam tilt control with rotational inertia & orb-weight torque
     let targetInput = 0;
     if (input.pointerTilt !== null) {
       targetInput = input.pointerTilt;
@@ -301,15 +301,23 @@
       if (input.right) targetInput += 1;
     }
 
-    const tiltSpeed = 2.6;
-    if (targetInput !== 0) {
-      beam.angle += targetInput * tiltSpeed * dt;
-    } else {
-      // Gentle self-leveling when no input is held
-      beam.angle *= Math.pow(0.25, dt);
+    const inputTorque = targetInput * 8.5;
+    // Orb applies realistic gravity torque proportional to its lever arm from the pivot
+    const orbTorque = (orb.pos / Math.max(beam.halfLength, 1)) * 2.4;
+    // Gentle self-leveling restoring spring when no input is held
+    const restoringTorque = targetInput === 0 ? -beam.angle * 5.2 : 0;
+
+    beam.angularVel += (inputTorque + orbTorque + restoringTorque) * dt;
+    beam.angularVel *= Math.pow(0.08, dt); // rotational damping
+    beam.angle += beam.angularVel * dt;
+
+    if (beam.angle > beam.maxAngle) {
+      beam.angle = beam.maxAngle;
+      beam.angularVel = Math.min(0, beam.angularVel) * -0.25;
+    } else if (beam.angle < -beam.maxAngle) {
+      beam.angle = -beam.maxAngle;
+      beam.angularVel = Math.max(0, beam.angularVel) * -0.25;
     }
-    beam.angle = Math.max(-beam.maxAngle, Math.min(beam.maxAngle, beam.angle));
-    beam.angularVel = (beam.angle - prevBeamAngle) / Math.max(dt, 0.001);
 
     // Update hanging plumb bobs with damped pendulum swing
     for (const p of plumbs) {
@@ -334,6 +342,7 @@
     if (input.nudgeRight) orb.vel += 480 * dt;
     orb.vel *= Math.pow(0.65, dt); // rolling damping
     orb.pos += orb.vel * dt;
+    orb.spin += (orb.vel * dt) / orb.radius;
 
     // Check if orb rolled off the beam
     if (Math.abs(orb.pos) > beam.halfLength + orb.radius * 0.5) {
@@ -350,13 +359,18 @@
       spawnTimer = interval + Math.random() * 0.25;
     }
 
-    // Update items & collisions
+    // Update items & collisions (against orb AND tilted beam)
     const orbWorld = getOrbWorldPos();
+    const pivot = getBeamPivot();
+    const cosB = Math.cos(beam.angle);
+    const sinB = Math.sin(beam.angle);
+
     for (let i = items.length - 1; i >= 0; i -= 1) {
       const item = items[i];
       item.y += item.vy * dt;
       item.rot += item.rotSpeed * dt;
 
+      // 1. Circle-vs-orb collision
       const dx = item.x - orbWorld.x;
       const dy = item.y - orbWorld.y;
       const hitDist = item.radius + orb.radius;
@@ -378,6 +392,26 @@
           loseLife(item.x, item.y, "#e05a47");
           return;
         }
+        items.splice(i, 1);
+        continue;
+      }
+
+      // 2. Circle-vs-tilted-beam collision (hazards jolt the beam realistically)
+      const relX = item.x - pivot.x;
+      const relY = item.y - pivot.y;
+      const localX = relX * cosB + relY * sinB;
+      const localY = -relX * sinB + relY * cosB;
+      if (
+        item.type === "hazard" &&
+        Math.abs(localX) <= beam.halfLength &&
+        Math.abs(localY) <= beam.thickness / 2 + item.radius
+      ) {
+        // Apply rotational impact impulse based on where the hazard struck the beam
+        const lever = localX / Math.max(beam.halfLength, 1);
+        beam.angularVel += lever * 2.2;
+        screenShake = Math.max(screenShake, 5);
+        spawnBurst(item.x, item.y, "#b86b3a", 8);
+        playTone(210, 0.12, "square", 0.04);
         items.splice(i, 1);
         continue;
       }
@@ -849,6 +883,18 @@
     ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
     ctx.lineWidth = 1.5;
     ctx.stroke();
+
+    // Rolling brass band on the orb so rotation is visually clear
+    ctx.save();
+    ctx.translate(orb.pos, orbY);
+    ctx.rotate(orb.spin);
+    ctx.strokeStyle = "rgba(244, 201, 107, 0.65)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-orb.radius + 3, 0);
+    ctx.lineTo(orb.radius - 3, 0);
+    ctx.stroke();
+    ctx.restore();
 
     ctx.restore();
 
