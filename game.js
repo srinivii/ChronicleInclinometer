@@ -119,18 +119,62 @@
   let items = [];
   let particles = [];
 
-  // Switchback grading challenges
+  // Switchback grading challenges (Level 1 teaches the 3 core mechanics gently)
   const switchbacks = [
-    { name: "Foothill Turn", targetDeg: 8 },
-    { name: "Cairn Switchback", targetDeg: -10 },
-    { name: "Timberline Grade", targetDeg: 14 },
-    { name: "Windy Hairpin", targetDeg: -14 },
-    { name: "Summit Crest", targetDeg: 0 },
+    {
+      name: "Inclinometer Basics",
+      targetDeg: 6,
+      toleranceDeg: 4,
+      holdRequired: 1.8,
+      hint: "Tilt with ← / → (or drag) to match the +6° notch.",
+    },
+    {
+      name: "Plumb Bob Balance",
+      targetDeg: 0,
+      toleranceDeg: 4,
+      holdRequired: 1.8,
+      hint: "Level to 0° (or press Space) until the plumb bobs turn green.",
+    },
+    {
+      name: "Mountain Grading",
+      targetDeg: -6,
+      toleranceDeg: 4,
+      holdRequired: 1.8,
+      hint: "Hold the -6° slope steady to complete the grade.",
+    },
+    {
+      name: "Cairn Switchback",
+      targetDeg: -10,
+      toleranceDeg: 3,
+      holdRequired: 2.4,
+      hint: "Watch the rotating dial and counter the orb's weight.",
+    },
+    {
+      name: "Timberline Grade",
+      targetDeg: 14,
+      toleranceDeg: 3,
+      holdRequired: 2.4,
+      hint: "Use fine mouse-wheel scroll or gentle taps for +14°.",
+    },
+    {
+      name: "Windy Hairpin",
+      targetDeg: -14,
+      toleranceDeg: 3,
+      holdRequired: 2.4,
+      hint: "Brace for falling iron weights jolting the beam.",
+    },
+    {
+      name: "Summit Crest",
+      targetDeg: 0,
+      toleranceDeg: 3,
+      holdRequired: 2.4,
+      hint: "Balance the crest at 0° to crown the expedition.",
+    },
   ];
   let challengeIndex = 0;
   let challengeHold = 0; // seconds held within tolerance
-  const challengeHoldRequired = 2.4;
-  const challengeToleranceDeg = 3;
+  let challengeHoldRequired = switchbacks[0].holdRequired;
+  let challengeToleranceDeg = switchbacks[0].toleranceDeg;
 
   function resize() {
     const rect = canvas.parentElement.getBoundingClientRect();
@@ -412,12 +456,17 @@
 
     // Update switchback grading challenge progress
     const currentChallenge = switchbacks[challengeIndex % switchbacks.length];
+    challengeToleranceDeg = currentChallenge.toleranceDeg;
+    challengeHoldRequired = currentChallenge.holdRequired;
     const currentDeg = (beam.angle * 180) / Math.PI;
     if (Math.abs(currentDeg - currentChallenge.targetDeg) <= challengeToleranceDeg) {
       challengeHold += dt;
       if (challengeHold >= challengeHoldRequired) {
         challengeHold = 0;
         challengeIndex += 1;
+        const nextChallenge = switchbacks[challengeIndex % switchbacks.length];
+        challengeToleranceDeg = nextChallenge.toleranceDeg;
+        challengeHoldRequired = nextChallenge.holdRequired;
         inkTime = Math.min(99, inkTime + 15);
         score += 50 * combo;
         combo = Math.min(8, combo + 1);
@@ -1121,14 +1170,14 @@
 
   function drawChallengeBanner() {
     const ch = switchbacks[challengeIndex % switchbacks.length];
-    const progress = Math.min(1, challengeHold / challengeHoldRequired);
-    const bw = Math.min(280, width - 36);
+    const progress = Math.min(1, challengeHold / Math.max(0.1, challengeHoldRequired));
+    const bw = Math.min(340, width - 36);
     const bx = width / 2 - bw / 2;
-    const by = 18;
-    const bh = 46;
+    const by = 14;
+    const bh = ch.hint ? 62 : 46;
 
     ctx.save();
-    ctx.fillStyle = "rgba(245, 232, 198, 0.9)";
+    ctx.fillStyle = "rgba(245, 232, 198, 0.92)";
     ctx.strokeStyle = "#6b4720";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -1146,7 +1195,7 @@
     ctx.fillText(
       `PASS ${challengeIndex + 1}: ${ch.name.toUpperCase()}  ·  GRADE ${targetLabel}`,
       width / 2,
-      by + 16
+      by + 15
     );
 
     // Hold-progress bar
@@ -1154,7 +1203,7 @@
     const barW = bw - pad * 2;
     const barH = 8;
     const barX = bx + pad;
-    const barY = by + 29;
+    const barY = by + 27;
     ctx.fillStyle = "rgba(107, 71, 32, 0.22)";
     ctx.beginPath();
     ctx.roundRect(barX, barY, barW, barH, 4);
@@ -1165,6 +1214,13 @@
       ctx.beginPath();
       ctx.roundRect(barX, barY, Math.max(8, barW * progress), barH, 4);
       ctx.fill();
+    }
+
+    // Coaching hint for easy Level 1 puzzles & tips
+    if (ch.hint) {
+      ctx.fillStyle = "#5c3b18";
+      ctx.font = "italic 11px Georgia, serif";
+      ctx.fillText(ch.hint, width / 2, by + 48);
     }
 
     ctx.restore();
