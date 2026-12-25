@@ -125,6 +125,9 @@
 
   let items = [];
   let particles = [];
+  let marginalia = [];
+  let marginaliaTimer = 2.8;
+  const marginaliaGlyphs = ["§", "‡", "✠", "NB", "¶", "∠", "※"];
 
   // Switchback grading challenges (Level 1 teaches the 3 core mechanics gently)
   const switchbacks = [
@@ -263,6 +266,8 @@
 
     items = [];
     particles = [];
+    marginalia = [];
+    marginaliaTimer = 2.8;
     challengeIndex = 0;
     challengeHold = 0;
     updateHUD();
@@ -575,6 +580,51 @@
 
       if (item.y > height + 36) {
         items.splice(i, 1);
+      }
+    }
+
+    // Spawn moving & fading marginalia ink hazards
+    marginaliaTimer -= dt;
+    if (marginaliaTimer <= 0) {
+      const fromLeft = Math.random() < 0.5;
+      const lvl = getCurrentLevel();
+      marginalia.push({
+        x: fromLeft ? -28 : width + 28,
+        y: height * (0.28 + Math.random() * 0.46),
+        vx: (fromLeft ? 1 : -1) * (48 + Math.random() * 38 + (lvl - 1) * 18),
+        vy: (Math.random() - 0.5) * 18,
+        radius: 17,
+        glyph: marginaliaGlyphs[Math.floor(Math.random() * marginaliaGlyphs.length)],
+        age: 0,
+        life: 6.5 + Math.random() * 2.5,
+      });
+      marginaliaTimer = Math.max(2.2, 4.2 - (lvl - 1) * 0.9) + Math.random() * 1.4;
+    }
+
+    // Update marginalia ink & check collision against the orb when dark/solid
+    for (let i = marginalia.length - 1; i >= 0; i -= 1) {
+      const m = marginalia[i];
+      m.age += dt;
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+
+      // Smooth fade-in → solid → fade-out envelope
+      const t = m.age / m.life;
+      const alpha = t < 0.2 ? t / 0.2 : t > 0.8 ? (1 - t) / 0.2 : 1;
+
+      if (alpha > 0.45) {
+        const dx = m.x - orbWorld.x;
+        const dy = m.y - orbWorld.y;
+        const hitDist = m.radius + orb.radius * 0.85;
+        if (dx * dx + dy * dy <= hitDist * hitDist) {
+          marginalia.splice(i, 1);
+          loseLife(m.x, m.y, "#2b1d14");
+          return;
+        }
+      }
+
+      if (m.age >= m.life || m.x < -60 || m.x > width + 60) {
+        marginalia.splice(i, 1);
       }
     }
 
@@ -1224,6 +1274,7 @@
 
     const pivot = getBeamPivot();
     drawBackground(pivot);
+    drawMarginalia();
     drawItems();
     drawBeamAndOrb(pivot);
     drawParticles();
@@ -1231,6 +1282,48 @@
     drawGravityIndicator();
 
     ctx.restore();
+  }
+
+  function drawMarginalia() {
+    for (const m of marginalia) {
+      const t = m.age / m.life;
+      const alpha = Math.max(0, t < 0.2 ? t / 0.2 : t > 0.8 ? (1 - t) / 0.2 : 1);
+      const dangerous = alpha > 0.45;
+
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.globalAlpha = alpha * 0.92;
+
+      // Dark sepia ink blot halo
+      const blotGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, m.radius + 5);
+      blotGrad.addColorStop(0, "rgba(38, 24, 16, 0.92)");
+      blotGrad.addColorStop(0.6, dangerous ? "rgba(74, 24, 18, 0.55)" : "rgba(62, 42, 26, 0.35)");
+      blotGrad.addColorStop(1, "rgba(38, 24, 16, 0)");
+      ctx.fillStyle = blotGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, m.radius + 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Faint warning ring when solid enough to damage the orb
+      if (dangerous) {
+        ctx.strokeStyle = "rgba(142, 43, 32, 0.65)";
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.arc(0, 0, m.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Medieval marginalia glyph
+      ctx.fillStyle = "#f4e2bc";
+      ctx.font = "700 14px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(m.glyph, 0, 1);
+
+      ctx.restore();
+    }
   }
 
   function drawGravityIndicator() {
