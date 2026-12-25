@@ -113,6 +113,19 @@
   let items = [];
   let particles = [];
 
+  // Switchback grading challenges
+  const switchbacks = [
+    { name: "Foothill Turn", targetDeg: 8 },
+    { name: "Cairn Switchback", targetDeg: -10 },
+    { name: "Timberline Grade", targetDeg: 14 },
+    { name: "Windy Hairpin", targetDeg: -14 },
+    { name: "Summit Crest", targetDeg: 0 },
+  ];
+  let challengeIndex = 0;
+  let challengeHold = 0; // seconds held within tolerance
+  const challengeHoldRequired = 2.4;
+  const challengeToleranceDeg = 3;
+
   bestEl.textContent = String(bestScore);
 
   function resize() {
@@ -166,6 +179,8 @@
 
     items = [];
     particles = [];
+    challengeIndex = 0;
+    challengeHold = 0;
     updateHUD();
   }
 
@@ -349,6 +364,31 @@
       const world = getOrbWorldPos();
       loseLife(world.x, world.y, "#e05a47");
       return;
+    }
+
+    // Update switchback grading challenge progress
+    const currentChallenge = switchbacks[challengeIndex % switchbacks.length];
+    const currentDeg = (beam.angle * 180) / Math.PI;
+    if (Math.abs(currentDeg - currentChallenge.targetDeg) <= challengeToleranceDeg) {
+      challengeHold += dt;
+      if (challengeHold >= challengeHoldRequired) {
+        challengeHold = 0;
+        challengeIndex += 1;
+        score += 50 * combo;
+        combo = Math.min(8, combo + 1);
+        comboTimer = 4.0;
+        if (score > bestScore) {
+          bestScore = score;
+          localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
+        }
+        const p = getBeamPivot();
+        spawnBurst(p.x, p.y, "#f4c96b", 20);
+        playTone(660, 0.12, "triangle", 0.08);
+        setTimeout(() => playTone(880, 0.18, "triangle", 0.08), 90);
+        updateHUD();
+      }
+    } else {
+      challengeHold = Math.max(0, challengeHold - dt * 0.6);
     }
 
     // Spawn falling items
@@ -640,6 +680,29 @@
         );
       }
     }
+
+    // Target switchback grade marker notch on the outer brass arc
+    const currentChallenge = switchbacks[challengeIndex % switchbacks.length];
+    const targetRad = ((currentChallenge.targetDeg - 90) * Math.PI) / 180;
+    const isMatched =
+      Math.abs((beam.angle * 180) / Math.PI - currentChallenge.targetDeg) <=
+      challengeToleranceDeg;
+    const mx = pivot.x + Math.cos(targetRad) * dialRadius;
+    const my = pivot.y + Math.sin(targetRad) * dialRadius;
+    ctx.save();
+    ctx.translate(mx, my);
+    ctx.rotate(targetRad + Math.PI / 2);
+    ctx.fillStyle = isMatched ? "#2e7d5a" : "#c48422";
+    ctx.strokeStyle = "#3a2510";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -10);
+    ctx.lineTo(-7, 4);
+    ctx.lineTo(7, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
 
     // Central vertical plumb reference line below the pivot
     const refLen = Math.min(height - pivot.y - 44, 86);
@@ -1004,6 +1067,58 @@
     drawItems();
     drawBeamAndOrb(pivot);
     drawParticles();
+    drawChallengeBanner();
+
+    ctx.restore();
+  }
+
+  function drawChallengeBanner() {
+    const ch = switchbacks[challengeIndex % switchbacks.length];
+    const progress = Math.min(1, challengeHold / challengeHoldRequired);
+    const bw = Math.min(280, width - 36);
+    const bx = width / 2 - bw / 2;
+    const by = 18;
+    const bh = 46;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(245, 232, 198, 0.9)";
+    ctx.strokeStyle = "#6b4720";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    const targetLabel =
+      ch.targetDeg === 0 ? "0° LEVEL" : `${ch.targetDeg > 0 ? "+" : ""}${ch.targetDeg}°`;
+
+    ctx.fillStyle = "#3a2510";
+    ctx.font = "700 11px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(
+      `PASS ${challengeIndex + 1}: ${ch.name.toUpperCase()}  ·  GRADE ${targetLabel}`,
+      width / 2,
+      by + 16
+    );
+
+    // Hold-progress bar
+    const pad = 16;
+    const barW = bw - pad * 2;
+    const barH = 8;
+    const barX = bx + pad;
+    const barY = by + 29;
+    ctx.fillStyle = "rgba(107, 71, 32, 0.22)";
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, barH, 4);
+    ctx.fill();
+
+    if (progress > 0) {
+      ctx.fillStyle = progress >= 0.95 ? "#2e7d5a" : "#c48422";
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, Math.max(8, barW * progress), barH, 4);
+      ctx.fill();
+    }
 
     ctx.restore();
   }
