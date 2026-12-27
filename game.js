@@ -500,20 +500,8 @@
       gravityFlash = Math.max(0, gravityFlash - dt);
     }
 
-    // Level 3 (12s), Level 4 (8s), Level 5 (6s) periodic ambient gravity shifts
-    const shiftLvl = getCurrentLevel();
-    if (shiftLvl >= 3) {
-      level3ShiftTimer -= dt;
-      if (level3ShiftTimer <= 0) {
-        level3ShiftTimer = shiftLvl >= 5 ? 6 : shiftLvl >= 4 ? 8 : 12;
-        gravityStep = (gravityStep + 1) % 4;
-        gravityTargetAngle += Math.PI / 2;
-        gravityFlash = 1.6;
-        screenShake = Math.max(screenShake, 7);
-        playTone(240, 0.16, "sawtooth", 0.05);
-        setTimeout(() => playTone(180, 0.22, "triangle", 0.06), 110);
-      }
-    }
+    // Remove unwanted time-based gravity rotation:
+    // Gravity rotates strictly 90° clockwise after every 5 player actions (Level 3+).
 
     if (comboTimer > 0) {
       comboTimer -= dt;
@@ -532,14 +520,12 @@
       if (input.right) targetInput += 1;
     }
 
-    const inputTorque = targetInput * 8.5;
-    // Orb applies realistic gravity torque proportional to its lever arm from the pivot
-    const orbTorque = (orb.pos / Math.max(beam.halfLength, 1)) * 2.4;
-    // Gentle self-leveling restoring spring when no input is held
-    const restoringTorque = targetInput === 0 ? -beam.angle * 5.2 : 0;
-
-    beam.angularVel += (inputTorque + orbTorque + restoringTorque) * dt;
-    beam.angularVel *= Math.pow(0.08, dt); // rotational damping
+    const inputTorque = targetInput * 4.2;
+    // Gentle orb torque so beginners can hold the target angle steadily
+    const orbTorque = (orb.pos / Math.max(beam.halfLength, 1)) * 0.6;
+    // No automatic self-centering: the beam stays where the player places it
+    beam.angularVel += (inputTorque + orbTorque) * dt;
+    beam.angularVel *= Math.pow(0.02, dt); // smooth rotational damping
     beam.angle += beam.angularVel * dt;
 
     if (beam.angle > beam.maxAngle) {
@@ -566,12 +552,12 @@
     if (input.lengthen) beam.halfLength = Math.min(maxLen, beam.halfLength + lengthSpeed * dt);
     if (input.shorten) beam.halfLength = Math.max(minLen, beam.halfLength - lengthSpeed * dt);
 
-    // Orb rolling physics along tilted beam + rotated gravity direction + Q/E nudge
-    const gravity = 820;
+    // Orb rolling physics: realistic yet slow & controllable for beginners
+    const gravity = 260;
     orb.vel += Math.sin(beam.angle - gravityDisplayAngle) * gravity * dt;
-    if (input.nudgeLeft) orb.vel -= 480 * dt;
-    if (input.nudgeRight) orb.vel += 480 * dt;
-    orb.vel *= Math.pow(0.65, dt); // rolling damping
+    if (input.nudgeLeft) orb.vel -= 320 * dt;
+    if (input.nudgeRight) orb.vel += 320 * dt;
+    orb.vel *= Math.pow(0.35, dt); // smooth rolling damping
     orb.pos += orb.vel * dt;
     orb.spin += (orb.vel * dt) / orb.radius;
 
@@ -1638,21 +1624,23 @@
       ctx.fill();
     }
 
-    // Coaching hint for easy Level 1 puzzles, plus stuck-player directional nudge
+    // Always show exact direction to tilt or hold steady during gameplay
     const currentDeg = (beam.angle * 180) / Math.PI;
+    const diff = ch.targetDeg - currentDeg;
     let hintText = ch.hint;
-    if (stuckTimer >= 6 && Math.abs(currentDeg - ch.targetDeg) > challengeToleranceDeg) {
-      if (ch.targetDeg === 0) {
-        hintText = "Hint: Press Space to level straight to 0°!";
-      } else if (currentDeg < ch.targetDeg) {
-        hintText = `Hint: Hold → / D to tilt right toward ${targetLabel}`;
-      } else {
-        hintText = `Hint: Hold ← / A to tilt left toward ${targetLabel}`;
-      }
+    if (Math.abs(diff) <= challengeToleranceDeg) {
+      hintText = "✓ On target! Hold steady to fill the bar.";
+    } else if (ch.targetDeg === 0 && stuckTimer >= 3) {
+      hintText = "Press Space (or 0° Level) to level straight to 0°.";
+    } else if (diff > 0) {
+      hintText = `Tilt RIGHT → (or D) toward ${targetLabel}  ·  Now: ${Math.round(currentDeg)}°`;
+    } else {
+      hintText = `Tilt LEFT ← (or A) toward ${targetLabel}  ·  Now: ${Math.round(currentDeg)}°`;
     }
     if (hintText) {
-      ctx.fillStyle = stuckTimer >= 6 ? "#7c1f16" : "#5c3b18";
-      ctx.font = stuckTimer >= 6 ? "700 11px Georgia, serif" : "italic 11px Georgia, serif";
+      const onTarget = Math.abs(diff) <= challengeToleranceDeg;
+      ctx.fillStyle = onTarget ? "#1f5c41" : "#5c3b18";
+      ctx.font = onTarget ? "700 11px Georgia, serif" : "italic 11px Georgia, serif";
       ctx.fillText(hintText, width / 2, by + 48);
     }
 
@@ -1675,6 +1663,21 @@
   // Event listeners
   window.addEventListener("resize", resize);
 
+  // Single action counter shared across keyboard, mouse, and on-screen buttons
+  function registerAction() {
+    if (state !== "playing") return;
+    actionCount += 1;
+    if (getCurrentLevel() >= 3 && actionCount % 5 === 0) {
+      gravityStep = (gravityStep + 1) % 4;
+      gravityTargetAngle += Math.PI / 2;
+      gravityFlash = 1.6;
+      screenShake = Math.max(screenShake, 6);
+      playTone(260, 0.16, "sawtooth", 0.05);
+      setTimeout(() => playTone(195, 0.22, "triangle", 0.06), 110);
+    }
+    updateHUD();
+  }
+
   window.addEventListener("keydown", (e) => {
     const key = e.key.toLowerCase();
     if (!e.repeat && state === "playing") {
@@ -1691,15 +1694,7 @@
         key === "e" ||
         key === " "
       ) {
-        actionCount += 1;
-        if (getCurrentLevel() >= 3 && actionCount % 5 === 0) {
-          gravityStep = (gravityStep + 1) % 4;
-          gravityTargetAngle += Math.PI / 2;
-          gravityFlash = 1.6;
-          screenShake = Math.max(screenShake, 6);
-          playTone(260, 0.16, "sawtooth", 0.05);
-          setTimeout(() => playTone(195, 0.22, "triangle", 0.06), 110);
-        }
+        registerAction();
       }
     }
     if (key === "arrowleft" || key === "a") input.left = true;
@@ -1738,6 +1733,7 @@
       e.preventDefault();
       const delta = e.deltaY > 0 ? 0.035 : -0.035;
       beam.angle = Math.max(-beam.maxAngle, Math.min(beam.maxAngle, beam.angle + delta));
+      registerAction();
     },
     { passive: false }
   );
@@ -1753,6 +1749,7 @@
     if (state !== "playing") return;
     canvas.setPointerCapture(e.pointerId);
     updatePointerTilt(e.clientX);
+    registerAction();
   });
 
   canvas.addEventListener("pointermove", (e) => {
@@ -1772,6 +1769,7 @@
   const bindHold = (btn, key) => {
     btn.addEventListener("pointerdown", (e) => {
       e.preventDefault();
+      if (!input[key]) registerAction();
       input[key] = true;
     });
     const release = () => {
@@ -1789,15 +1787,8 @@
     if (state !== "playing") return;
     beam.angle = 0;
     beam.angularVel = 0;
-    actionCount += 1;
-    if (getCurrentLevel() >= 3 && actionCount % 5 === 0) {
-      gravityStep = (gravityStep + 1) % 4;
-      gravityTargetAngle += Math.PI / 2;
-      gravityFlash = 1.6;
-      screenShake = Math.max(screenShake, 6);
-    }
+    registerAction();
     playTone(440, 0.08, "triangle", 0.05);
-    updateHUD();
   });
 
   startBtn.addEventListener("click", () => {
