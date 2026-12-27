@@ -729,9 +729,9 @@
       }
     }
 
-    // Spawn moving & fading marginalia ink hazards (Levels 4 & 5 only)
+    // Spawn moving & fading marginalia ink hazards (Level 2+)
     const inkLevel = getCurrentLevel();
-    if (inkLevel >= 4) {
+    if (inkLevel >= 2) {
       marginaliaTimer -= dt;
       if (marginaliaTimer <= 0) {
         const fromLeft = Math.random() < 0.5;
@@ -1514,7 +1514,7 @@
   }
 
   function drawGravityIndicator() {
-    if (getCurrentLevel() < 3) return;
+    if (getCurrentLevel() < 2) return;
     const cx = width - 54;
     const cy = 54;
     const r = 26;
@@ -1667,7 +1667,8 @@
   function registerAction() {
     if (state !== "playing") return;
     actionCount += 1;
-    if (getCurrentLevel() >= 3 && actionCount % 5 === 0) {
+    // Gravity rotates strictly 90° clockwise after every 5 valid actions (Level 2+)
+    if (getCurrentLevel() >= 2 && actionCount % 5 === 0) {
       gravityStep = (gravityStep + 1) % 4;
       gravityTargetAngle += Math.PI / 2;
       gravityFlash = 1.6;
@@ -1705,9 +1706,7 @@
     if (key === "e") input.nudgeRight = true;
     if (key === " " && state === "playing") {
       e.preventDefault();
-      beam.angle = 0;
-      beam.angularVel = 0;
-      playTone(440, 0.08, "triangle", 0.05);
+      confirmAlignment();
     }
     if (key === "p") togglePause();
     if (key === "r" && (state === "playing" || state === "gameover" || state === "paused" || state === "levelwin")) {
@@ -1783,12 +1782,26 @@
   bindHold(tiltRightBtn, "right");
   bindHold(nudgeLeftBtn, "nudgeLeft");
   bindHold(nudgeRightBtn, "nudgeRight");
+  // Confirm alignment: completes the current pass instantly if aligned,
+  // or gives a clear audio + HUD nudge if still off target.
+  function confirmAlignment() {
+    if (state !== "playing") return;
+    const ch = switchbacks[challengeIndex % switchbacks.length];
+    const currentDeg = (beam.angle * 180) / Math.PI;
+    if (Math.abs(currentDeg - ch.targetDeg) <= challengeToleranceDeg) {
+      challengeHold = challengeHoldRequired;
+      playTone(660, 0.12, "triangle", 0.08);
+    } else {
+      screenShake = Math.max(screenShake, 4);
+      playTone(190, 0.12, "square", 0.05);
+    }
+    updateHUD();
+  }
+
   levelBeamBtn.addEventListener("click", () => {
     if (state !== "playing") return;
-    beam.angle = 0;
-    beam.angularVel = 0;
     registerAction();
-    playTone(440, 0.08, "triangle", 0.05);
+    confirmAlignment();
   });
 
   startBtn.addEventListener("click", () => {
