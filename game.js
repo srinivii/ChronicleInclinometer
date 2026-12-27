@@ -32,6 +32,7 @@
   const tiltRightBtn = document.getElementById("tiltRightBtn");
   const nudgeLeftBtn = document.getElementById("nudgeLeftBtn");
   const nudgeRightBtn = document.getElementById("nudgeRightBtn");
+  const zeroLevelBtn = document.getElementById("zeroLevelBtn");
   const levelBeamBtn = document.getElementById("levelBeamBtn");
 
   const BEST_SCORE_KEY = "chronicle-inclinometer-best";
@@ -131,10 +132,10 @@
     spin: 0, // visual roll angle in radians
   };
 
-  // Plumb bobs hanging from both beam ends (simple damped pendulum physics)
+  // Plumb bobs hanging from both beam ends (movable along beam + damped pendulum physics)
   const plumbs = [
-    { side: -1, angle: 0, angVel: 0, length: 64 },
-    { side: 1, angle: 0, angVel: 0, length: 64 },
+    { side: -1, angle: 0, angVel: 0, length: 64, offset: 0.85 },
+    { side: 1, angle: 0, angVel: 0, length: 64, offset: 0.85 },
   ];
 
   let items = [];
@@ -361,6 +362,7 @@
     for (const p of plumbs) {
       p.angle = 0;
       p.angVel = 0;
+      p.offset = 0.85;
     }
 
     items = [];
@@ -520,11 +522,20 @@
       if (input.right) targetInput += 1;
     }
 
+    // Move plumb bobs visibly along the beam with Q (Bob 1) / E (Bob 2)
+    if (input.nudgeLeft) {
+      plumbs[0].offset = plumbs[0].offset <= 0.35 ? 0.92 : plumbs[0].offset - 0.85 * dt;
+    }
+    if (input.nudgeRight) {
+      plumbs[1].offset = plumbs[1].offset <= 0.35 ? 0.92 : plumbs[1].offset - 0.85 * dt;
+    }
+
+    // Balance torque includes orb position + both movable plumb-bobs
+    const plumbTorque = (plumbs[1].offset - plumbs[0].offset) * 1.4;
     const inputTorque = targetInput * 4.2;
-    // Gentle orb torque so beginners can hold the target angle steadily
     const orbTorque = (orb.pos / Math.max(beam.halfLength, 1)) * 0.6;
     // No automatic self-centering: the beam stays where the player places it
-    beam.angularVel += (inputTorque + orbTorque) * dt;
+    beam.angularVel += (inputTorque + orbTorque + plumbTorque) * dt;
     beam.angularVel *= Math.pow(0.02, dt); // smooth rotational damping
     beam.angle += beam.angularVel * dt;
 
@@ -1368,8 +1379,8 @@
     const bobStatus = degAbs <= 5 ? "balanced" : degAbs <= 15 ? "warn" : "unbalanced";
 
     for (const p of plumbs) {
-      const anchorX = pivot.x + p.side * (beam.halfLength - 18) * cos;
-      const anchorY = pivot.y + p.side * (beam.halfLength - 18) * sin;
+      const anchorX = pivot.x + p.side * (beam.halfLength * p.offset) * cos;
+      const anchorY = pivot.y + p.side * (beam.halfLength * p.offset) * sin;
       const bobX = anchorX + Math.sin(p.angle) * p.length;
       const bobY = anchorY + Math.cos(p.angle) * p.length;
 
@@ -1797,6 +1808,14 @@
     }
     updateHUD();
   }
+
+  zeroLevelBtn.addEventListener("click", () => {
+    if (state !== "playing") return;
+    beam.angle = 0;
+    beam.angularVel = 0;
+    registerAction();
+    playTone(440, 0.08, "triangle", 0.05);
+  });
 
   levelBeamBtn.addEventListener("click", () => {
     if (state !== "playing") return;
