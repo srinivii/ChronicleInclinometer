@@ -30,6 +30,9 @@
   const pauseBtn = document.getElementById("pauseBtn");
   const tiltLeftBtn = document.getElementById("tiltLeftBtn");
   const tiltRightBtn = document.getElementById("tiltRightBtn");
+  const nudgeLeftBtn = document.getElementById("nudgeLeftBtn");
+  const nudgeRightBtn = document.getElementById("nudgeRightBtn");
+  const levelBeamBtn = document.getElementById("levelBeamBtn");
 
   const BEST_SCORE_KEY = "chronicle-inclinometer-best";
   const SOUND_KEY = "chronicle-inclinometer-sound";
@@ -1780,6 +1783,22 @@
   };
   bindHold(tiltLeftBtn, "left");
   bindHold(tiltRightBtn, "right");
+  bindHold(nudgeLeftBtn, "nudgeLeft");
+  bindHold(nudgeRightBtn, "nudgeRight");
+  levelBeamBtn.addEventListener("click", () => {
+    if (state !== "playing") return;
+    beam.angle = 0;
+    beam.angularVel = 0;
+    actionCount += 1;
+    if (getCurrentLevel() >= 3 && actionCount % 5 === 0) {
+      gravityStep = (gravityStep + 1) % 4;
+      gravityTargetAngle += Math.PI / 2;
+      gravityFlash = 1.6;
+      screenShake = Math.max(screenShake, 6);
+    }
+    playTone(440, 0.08, "triangle", 0.05);
+    updateHUD();
+  });
 
   startBtn.addEventListener("click", () => {
     playTone(392, 0.09, "triangle", 0.06);

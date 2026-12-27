@@ -377,25 +377,39 @@ kbd {
 }
 
 .touch-bar {
-  display: none;
-  gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .touch-btn {
-  flex: 1;
-  padding: 14px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-panel);
-  color: var(--text);
-  font-size: 1.4rem;
+  flex: 1 1 90px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #6b4720;
+  background: linear-gradient(180deg, #f3e4be 0%, #d9be86 100%);
+  color: #2e1d0f;
+  font-family: Georgia, serif;
+  font-size: 0.9rem;
   font-weight: 700;
   cursor: pointer;
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.touch-btn.secondary {
+  background: linear-gradient(180deg, #27323f 0%, #1a222b 100%);
+  border-color: var(--border);
+  color: var(--text);
+  font-size: 0.82rem;
+}
+
+.touch-btn:hover {
+  filter: brightness(1.06);
 }
 
 .touch-btn:active {
+  transform: translateY(1px);
   border-color: var(--brass);
-  background: #222c37;
 }
 
 @media (max-width: 640px) {
@@ -407,7 +421,8 @@ kbd {
     font-size: 1.05rem;
   }
 
-  .touch-bar {
-    display: flex;
+  .touch-btn {
+    padding: 12px 8px;
+    font-size: 0.82rem;
   }
 }
