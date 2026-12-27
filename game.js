@@ -1775,11 +1775,38 @@
     input.pointerTilt = null;
   });
 
-  // Touch buttons
+  // Touch & mouse buttons: apply an immediate visible step on every click/tap
+  // AND support continuous smooth movement while held down.
+  const STEP_ANGLE = (2.5 * Math.PI) / 180; // 2.5° visible step per tap
+  const STEP_PLUMB = 0.12; // visible slide per tap
+
+  function applyInstantStep(key) {
+    if (state !== "playing") return;
+    if (key === "left") {
+      beam.angle = Math.max(-beam.maxAngle, beam.angle - STEP_ANGLE);
+      beam.angularVel -= 0.45;
+    } else if (key === "right") {
+      beam.angle = Math.min(beam.maxAngle, beam.angle + STEP_ANGLE);
+      beam.angularVel += 0.45;
+    } else if (key === "nudgeLeft") {
+      plumbs[0].offset = plumbs[0].offset <= 0.35 ? 0.92 : Math.max(0.35, plumbs[0].offset - STEP_PLUMB);
+      plumbs[0].angVel -= 1.4;
+    } else if (key === "nudgeRight") {
+      plumbs[1].offset = plumbs[1].offset <= 0.35 ? 0.92 : Math.max(0.35, plumbs[1].offset - STEP_PLUMB);
+      plumbs[1].angVel += 1.4;
+    }
+    updateHUD();
+    draw();
+  }
+
   const bindHold = (btn, key) => {
     btn.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      if (!input[key]) registerAction();
+      if (state !== "playing") return;
+      if (!input[key]) {
+        registerAction();
+        applyInstantStep(key);
+      }
       input[key] = true;
     });
     const release = () => {
