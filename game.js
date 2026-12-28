@@ -7,6 +7,7 @@
   const scoreEl = document.getElementById("score");
   const levelEl = document.getElementById("level");
   const angleEl = document.getElementById("angle");
+  const targetAngleEl = document.getElementById("targetAngle");
   const balanceEl = document.getElementById("balance");
   const actionsEl = document.getElementById("actions");
   const progressEl = document.getElementById("progress");
@@ -288,24 +289,29 @@
   }
 
   function updateHUD() {
+    const ch = switchbacks[challengeIndex % switchbacks.length];
     const deg = Math.round((beam.angle * 180) / Math.PI);
     const absDeg = Math.abs(deg);
+    const targetDeg = ch.targetDeg;
+    const isMatched = Math.abs((beam.angle * 180) / Math.PI - targetDeg) <= challengeToleranceDeg;
     const pct = Math.min(100, Math.round((challengeHold / Math.max(0.1, challengeHoldRequired)) * 100));
 
     scoreEl.textContent = String(score);
     livesEl.textContent = String(lives);
     levelEl.textContent = String(getCurrentLevel());
     angleEl.textContent = `${deg > 0 ? "+" : ""}${deg}°`;
+    targetAngleEl.textContent = targetDeg === 0 ? "0°" : `${targetDeg > 0 ? "+" : ""}${targetDeg}°`;
     actionsEl.textContent = String(actionCount);
     progressEl.textContent = `${pct}%`;
     inkTimeEl.textContent = `${Math.max(0, Math.ceil(inkTime))}s`;
 
+    angleEl.classList.toggle("balance-ok", isMatched);
     balanceEl.classList.remove("balance-ok", "balance-warn", "balance-bad");
-    if (absDeg <= 5) {
-      balanceEl.textContent = "Balanced";
+    if (isMatched) {
+      balanceEl.textContent = "MATCHED";
       balanceEl.classList.add("balance-ok");
     } else if (absDeg <= 15) {
-      balanceEl.textContent = "Caution";
+      balanceEl.textContent = deg < targetDeg ? "Move Right" : "Move Left";
       balanceEl.classList.add("balance-warn");
     } else {
       balanceEl.textContent = "Unbalanced";
@@ -1635,25 +1641,21 @@
       ctx.fill();
     }
 
-    // Always show exact direction to tilt or hold steady during gameplay
+    // Always show exact real-time status: MOVE LEFT / MOVE RIGHT / TARGET MATCHED!
     const currentDeg = (beam.angle * 180) / Math.PI;
     const diff = ch.targetDeg - currentDeg;
     let hintText = ch.hint;
-    if (Math.abs(diff) <= challengeToleranceDeg) {
-      hintText = "✓ On target! Hold steady to fill the bar.";
-    } else if (ch.targetDeg === 0 && stuckTimer >= 3) {
-      hintText = "Press Space (or 0° Level) to level straight to 0°.";
+    const onTarget = Math.abs(diff) <= challengeToleranceDeg;
+    if (onTarget) {
+      hintText = "TARGET MATCHED! · KEEP BALANCED · PROGRESS INCREASING";
     } else if (diff > 0) {
-      hintText = `Tilt RIGHT → (or D) toward ${targetLabel}  ·  Now: ${Math.round(currentDeg)}°`;
+      hintText = `MOVE RIGHT →  (Current: ${Math.round(currentDeg)}°  |  Target: ${targetLabel})`;
     } else {
-      hintText = `Tilt LEFT ← (or A) toward ${targetLabel}  ·  Now: ${Math.round(currentDeg)}°`;
+      hintText = `← MOVE LEFT  (Current: ${Math.round(currentDeg)}°  |  Target: ${targetLabel})`;
     }
-    if (hintText) {
-      const onTarget = Math.abs(diff) <= challengeToleranceDeg;
-      ctx.fillStyle = onTarget ? "#1f5c41" : "#5c3b18";
-      ctx.font = onTarget ? "700 11px Georgia, serif" : "italic 11px Georgia, serif";
-      ctx.fillText(hintText, width / 2, by + 48);
-    }
+    ctx.fillStyle = onTarget ? "#1f5c41" : "#5c3b18";
+    ctx.font = onTarget ? "700 11px Georgia, serif" : "700 11px Georgia, serif";
+    ctx.fillText(hintText, width / 2, by + 48);
 
     ctx.restore();
   }
