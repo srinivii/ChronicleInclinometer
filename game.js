@@ -606,7 +606,72 @@
       return;
     }
 
-    // Update switchback grading challenge progress
+  function completeCurrentPass() {
+    if (state !== "playing") return;
+    const finishedLvl = getCurrentLevel();
+    const isLevelEnd = challengeIndex === levelEndPass[finishedLvl];
+    challengeHold = 0;
+    stuckTimer = 0;
+    challengeIndex += 1;
+
+    if (isLevelEnd) {
+      completedLevel = finishedLvl;
+      const timeTaken = Math.round(elapsed);
+      score += (finishedLvl === 5 ? 200 : 100) * combo;
+      if (score > bestScore) {
+        bestScore = score;
+        localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
+      }
+      playTone(523, 0.14, "triangle", 0.08);
+      setTimeout(() => playTone(659, 0.14, "triangle", 0.08), 110);
+      setTimeout(() => playTone(784, 0.28, "triangle", 0.09), 220);
+
+      if (finishedLvl >= 5) {
+        state = "gameover";
+        progressEl.textContent = "100%";
+        setOverlay(
+          true,
+          "CHRONICLE MASTER!",
+          `ALL FIVE LEVELS COMPLETED! Score: ${score}  |  Time: ${timeTaken}s  |  Actions: ${actionCount}`,
+          "PLAY AGAIN"
+        );
+        restartBtn.textContent = "↺ Replay Level 5";
+        return;
+      }
+
+      unlockedLevel = Math.max(unlockedLevel, finishedLvl + 1);
+      localStorage.setItem(UNLOCKED_KEY, String(unlockedLevel));
+      state = "levelwin";
+      progressEl.textContent = "100%";
+      setOverlay(
+        true,
+        `LEVEL ${finishedLvl} COMPLETED!`,
+        `Score: ${score}  |  Time: ${timeTaken}s  |  Actions: ${actionCount}  |  Progress: 100%`,
+        `NEXT LEVEL →`
+      );
+      restartBtn.textContent = "↺ REPLAY LEVEL";
+      return;
+    }
+
+    const nextChallenge = switchbacks[challengeIndex];
+    challengeToleranceDeg = nextChallenge.toleranceDeg;
+    challengeHoldRequired = nextChallenge.holdRequired;
+    inkTime = Math.min(99, inkTime + 15);
+    score += 50 * combo;
+    combo = Math.min(8, combo + 1);
+    comboTimer = 4.0;
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
+    }
+    const p = getBeamPivot();
+    spawnBurst(p.x, p.y, "#f4c96b", 20);
+    playTone(660, 0.12, "triangle", 0.08);
+    setTimeout(() => playTone(880, 0.18, "triangle", 0.08), 90);
+    updateHUD();
+  }
+
+  // Update switchback grading challenge progress
     const currentChallenge = switchbacks[challengeIndex % switchbacks.length];
     challengeToleranceDeg = currentChallenge.toleranceDeg;
     challengeHoldRequired = currentChallenge.holdRequired;
@@ -615,66 +680,8 @@
       stuckTimer = 0;
       challengeHold += dt;
       if (challengeHold >= challengeHoldRequired) {
-        const finishedLvl = getCurrentLevel();
-        const isLevelEnd = challengeIndex === levelEndPass[finishedLvl];
-        challengeHold = 0;
-        challengeIndex += 1;
-
-        if (isLevelEnd) {
-          completedLevel = finishedLvl;
-          const timeTaken = Math.round(elapsed);
-          score += (finishedLvl === 5 ? 200 : 100) * combo;
-          if (score > bestScore) {
-            bestScore = score;
-            localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
-          }
-          playTone(523, 0.14, "triangle", 0.08);
-          setTimeout(() => playTone(659, 0.14, "triangle", 0.08), 110);
-          setTimeout(() => playTone(784, 0.28, "triangle", 0.09), 220);
-
-          if (finishedLvl >= 5) {
-            state = "gameover";
-            progressEl.textContent = "100%";
-            setOverlay(
-              true,
-              "CHRONICLE MASTER!",
-              `ALL FIVE LEVELS COMPLETED! Score: ${score}  |  Time: ${timeTaken}s  |  Actions: ${actionCount}`,
-              "PLAY AGAIN"
-            );
-            restartBtn.textContent = "↺ Replay Level 5";
-            return;
-          }
-
-          unlockedLevel = Math.max(unlockedLevel, finishedLvl + 1);
-          localStorage.setItem(UNLOCKED_KEY, String(unlockedLevel));
-          state = "levelwin";
-          progressEl.textContent = "100%";
-          setOverlay(
-            true,
-            `LEVEL COMPLETED! (Lv. ${finishedLvl})`,
-            `Score: ${score}  |  Time: ${timeTaken}s  |  Actions: ${actionCount}  |  Progress: 100%`,
-            `NEXT LEVEL →`
-          );
-          restartBtn.textContent = "↺ REPLAY LEVEL";
-          return;
-        }
-
-        const nextChallenge = switchbacks[challengeIndex];
-        challengeToleranceDeg = nextChallenge.toleranceDeg;
-        challengeHoldRequired = nextChallenge.holdRequired;
-        inkTime = Math.min(99, inkTime + 15);
-        score += 50 * combo;
-        combo = Math.min(8, combo + 1);
-        comboTimer = 4.0;
-        if (score > bestScore) {
-          bestScore = score;
-          localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
-        }
-        const p = getBeamPivot();
-        spawnBurst(p.x, p.y, "#f4c96b", 20);
-        playTone(660, 0.12, "triangle", 0.08);
-        setTimeout(() => playTone(880, 0.18, "triangle", 0.08), 90);
-        updateHUD();
+        completeCurrentPass();
+        return;
       }
     } else {
       stuckTimer += dt;
@@ -1827,20 +1834,19 @@
   bindHold(tiltRightBtn, "right");
   bindHold(nudgeLeftBtn, "nudgeLeft");
   bindHold(nudgeRightBtn, "nudgeRight");
-  // Confirm alignment: completes the current pass instantly if aligned,
-  // or gives a clear audio + HUD nudge if still off target.
+  // Confirm alignment: immediately completes the current pass when aligned inside
+  // the target tolerance, or gives feedback if still off target.
   function confirmAlignment() {
     if (state !== "playing") return;
     const ch = switchbacks[challengeIndex % switchbacks.length];
     const currentDeg = (beam.angle * 180) / Math.PI;
     if (Math.abs(currentDeg - ch.targetDeg) <= challengeToleranceDeg) {
-      challengeHold = challengeHoldRequired;
-      playTone(660, 0.12, "triangle", 0.08);
+      completeCurrentPass();
     } else {
       screenShake = Math.max(screenShake, 4);
       playTone(190, 0.12, "square", 0.05);
+      updateHUD();
     }
-    updateHUD();
   }
 
   zeroLevelBtn.addEventListener("click", () => {
