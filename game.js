@@ -41,6 +41,7 @@
   const UNLOCKED_KEY = "chronicle-inclinometer-unlocked";
 
   let unlockedLevel = Math.min(5, Math.max(1, Number(localStorage.getItem(UNLOCKED_KEY) || 1)));
+  let completedLevel = 1;
   const levelStartPass = [0, 0, 3, 7, 10, 13]; // 1-indexed level -> starting challengeIndex
   const levelEndPass = [0, 2, 6, 9, 12, 15]; // 1-indexed level -> ending challengeIndex
 
@@ -620,6 +621,8 @@
         challengeIndex += 1;
 
         if (isLevelEnd) {
+          completedLevel = finishedLvl;
+          const timeTaken = Math.round(elapsed);
           score += (finishedLvl === 5 ? 200 : 100) * combo;
           if (score > bestScore) {
             bestScore = score;
@@ -631,26 +634,28 @@
 
           if (finishedLvl >= 5) {
             state = "gameover";
-            updateHUD();
+            progressEl.textContent = "100%";
             setOverlay(
               true,
-              "Chronicle Mastered!",
-              `Level 5 Victory! Final score: ${score}  |  Best: ${bestScore}  |  Actions: ${actionCount}`,
-              "Play Again"
+              "CHRONICLE MASTER!",
+              `ALL FIVE LEVELS COMPLETED! Score: ${score}  |  Time: ${timeTaken}s  |  Actions: ${actionCount}`,
+              "PLAY AGAIN"
             );
+            restartBtn.textContent = "↺ Replay Level 5";
             return;
           }
 
           unlockedLevel = Math.max(unlockedLevel, finishedLvl + 1);
           localStorage.setItem(UNLOCKED_KEY, String(unlockedLevel));
           state = "levelwin";
-          updateHUD();
+          progressEl.textContent = "100%";
           setOverlay(
             true,
-            `Level ${finishedLvl} Complete!`,
-            `Level ${finishedLvl + 1} unlocked! Score: ${score}  |  Ink left: ${Math.ceil(inkTime)}s  |  Actions: ${actionCount}`,
-            `Play Level ${finishedLvl + 1}`
+            `LEVEL COMPLETED! (Lv. ${finishedLvl})`,
+            `Score: ${score}  |  Time: ${timeTaken}s  |  Actions: ${actionCount}  |  Progress: 100%`,
+            `NEXT LEVEL →`
           );
+          restartBtn.textContent = "↺ REPLAY LEVEL";
           return;
         }
 
@@ -1861,7 +1866,7 @@
       startGame(challengeIndex);
     } else if (state === "gameover") {
       // Retry the failed level if not a full victory, else restart from Level 1
-      const retryStart = overlayTitleEl.textContent.includes("Mastered")
+      const retryStart = overlayTitleEl.textContent.includes("MASTER")
         ? 0
         : levelStartPass[getCurrentLevel()];
       startGame(retryStart);
@@ -1908,7 +1913,8 @@
 
   restartBtn.addEventListener("click", () => {
     playTone(392, 0.09, "triangle", 0.06);
-    startGame(levelStartPass[getCurrentLevel()]);
+    const replayLvl = state === "levelwin" ? completedLevel : getCurrentLevel();
+    startGame(levelStartPass[replayLvl]);
   });
 
   menuBtn.addEventListener("click", () => {
