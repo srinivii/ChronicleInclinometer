@@ -495,6 +495,76 @@
     }
   }
 
+  function completeCurrentPass() {
+    if (state !== "playing") return;
+    const finishedLvl = getCurrentLevel();
+    const isLevelEnd = challengeIndex === levelEndPass[finishedLvl];
+    const finalAngle = Math.round((beam.angle * 180) / Math.PI);
+    const targetDeg = switchbacks[challengeIndex % switchbacks.length].targetDeg;
+    const finalAngleText = finalAngle === 0 ? "0°" : `${finalAngle > 0 ? "+" : ""}${finalAngle}°`;
+    const targetText = targetDeg === 0 ? "0°" : `${targetDeg > 0 ? "+" : ""}${targetDeg}°`;
+
+    challengeHold = 0;
+    stuckTimer = 0;
+    challengeIndex += 1;
+
+    if (isLevelEnd) {
+      completedLevel = finishedLvl;
+      const timeTaken = Math.round(elapsed);
+      score += (finishedLvl === 5 ? 200 : 100) * combo;
+      if (score > bestScore) {
+        bestScore = score;
+        localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
+      }
+      playTone(523, 0.14, "triangle", 0.08);
+      setTimeout(() => playTone(659, 0.14, "triangle", 0.08), 110);
+      setTimeout(() => playTone(784, 0.28, "triangle", 0.09), 220);
+
+      if (finishedLvl >= 5) {
+        state = "gameover";
+        progressEl.textContent = "100%";
+        setOverlay(
+          true,
+          "CHRONICLE MASTER!",
+          `ALL FIVE LEVELS COMPLETED! Final Score: ${score}  |  Time: ${timeTaken}s  |  Actions: ${actionCount}`,
+          "PLAY AGAIN"
+        );
+        restartBtn.textContent = "↺ Replay Level 5";
+        return;
+      }
+
+      unlockedLevel = Math.max(unlockedLevel, finishedLvl + 1);
+      localStorage.setItem(UNLOCKED_KEY, String(unlockedLevel));
+      state = "levelwin";
+      progressEl.textContent = "100%";
+      setOverlay(
+        true,
+        `LEVEL ${finishedLvl} COMPLETED!`,
+        `Congratulations! You balanced the inclinometer. Angle: ${finalAngleText} / Target: ${targetText}  |  Score: ${score}  |  Actions: ${actionCount}  |  Status: 100%`,
+        `NEXT LEVEL →`
+      );
+      restartBtn.textContent = "↺ REPLAY LEVEL";
+      return;
+    }
+
+    const nextChallenge = switchbacks[challengeIndex];
+    challengeToleranceDeg = nextChallenge.toleranceDeg;
+    challengeHoldRequired = nextChallenge.holdRequired;
+    inkTime = Math.min(99, inkTime + 15);
+    score += 50 * combo;
+    combo = Math.min(8, combo + 1);
+    comboTimer = 4.0;
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
+    }
+    const p = getBeamPivot();
+    spawnBurst(p.x, p.y, "#f4c96b", 20);
+    playTone(660, 0.12, "triangle", 0.08);
+    setTimeout(() => playTone(880, 0.18, "triangle", 0.08), 90);
+    updateHUD();
+  }
+
   function update(dt) {
     elapsed += dt;
 
@@ -606,72 +676,7 @@
       return;
     }
 
-  function completeCurrentPass() {
-    if (state !== "playing") return;
-    const finishedLvl = getCurrentLevel();
-    const isLevelEnd = challengeIndex === levelEndPass[finishedLvl];
-    challengeHold = 0;
-    stuckTimer = 0;
-    challengeIndex += 1;
-
-    if (isLevelEnd) {
-      completedLevel = finishedLvl;
-      const timeTaken = Math.round(elapsed);
-      score += (finishedLvl === 5 ? 200 : 100) * combo;
-      if (score > bestScore) {
-        bestScore = score;
-        localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
-      }
-      playTone(523, 0.14, "triangle", 0.08);
-      setTimeout(() => playTone(659, 0.14, "triangle", 0.08), 110);
-      setTimeout(() => playTone(784, 0.28, "triangle", 0.09), 220);
-
-      if (finishedLvl >= 5) {
-        state = "gameover";
-        progressEl.textContent = "100%";
-        setOverlay(
-          true,
-          "CHRONICLE MASTER!",
-          `ALL FIVE LEVELS COMPLETED! Score: ${score}  |  Time: ${timeTaken}s  |  Actions: ${actionCount}`,
-          "PLAY AGAIN"
-        );
-        restartBtn.textContent = "↺ Replay Level 5";
-        return;
-      }
-
-      unlockedLevel = Math.max(unlockedLevel, finishedLvl + 1);
-      localStorage.setItem(UNLOCKED_KEY, String(unlockedLevel));
-      state = "levelwin";
-      progressEl.textContent = "100%";
-      setOverlay(
-        true,
-        `LEVEL ${finishedLvl} COMPLETED!`,
-        `Score: ${score}  |  Time: ${timeTaken}s  |  Actions: ${actionCount}  |  Progress: 100%`,
-        `NEXT LEVEL →`
-      );
-      restartBtn.textContent = "↺ REPLAY LEVEL";
-      return;
-    }
-
-    const nextChallenge = switchbacks[challengeIndex];
-    challengeToleranceDeg = nextChallenge.toleranceDeg;
-    challengeHoldRequired = nextChallenge.holdRequired;
-    inkTime = Math.min(99, inkTime + 15);
-    score += 50 * combo;
-    combo = Math.min(8, combo + 1);
-    comboTimer = 4.0;
-    if (score > bestScore) {
-      bestScore = score;
-      localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
-    }
-    const p = getBeamPivot();
-    spawnBurst(p.x, p.y, "#f4c96b", 20);
-    playTone(660, 0.12, "triangle", 0.08);
-    setTimeout(() => playTone(880, 0.18, "triangle", 0.08), 90);
-    updateHUD();
-  }
-
-  // Update switchback grading challenge progress
+    // Update switchback grading challenge progress
     const currentChallenge = switchbacks[challengeIndex % switchbacks.length];
     challengeToleranceDeg = currentChallenge.toleranceDeg;
     challengeHoldRequired = currentChallenge.holdRequired;
